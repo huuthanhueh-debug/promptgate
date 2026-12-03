@@ -36,6 +36,8 @@ Costs are API-equivalent at published prices; subscriptions do not pay them. The
 1. Windows: install Node.js 18+ and run `deck\win\Cai-dat.cmd`. The installer fetches adb (Android platform-tools), adds autostart and a desktop icon, then starts the server.
 2. Tablet: enable Developer options, then USB debugging. Plug in the cable and tap Allow. The deck opens by itself; use "Add to Home screen" for fullscreen.
 
+Small 8 to 9 inch tablets (Galaxy Tab A7 Lite and similar) get a compact landscape layout below 1120 CSS px. On Samsung devices set `"browserPackage": "com.android.chrome"` so the deck opens in Chrome rather than Samsung Internet.
+
 ## Security
 
 - The server listens on `127.0.0.1` only; the tablet reaches it through `adb reverse` over the cable.

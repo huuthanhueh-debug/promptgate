@@ -199,7 +199,7 @@ svg.i { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-widt
 .dk.ok { color: var(--accent); }
 
 /* ---------------------------------------------------------------- sheets */
-.backdrop { position: fixed; inset: 0; background: rgba(4,6,10,.55); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); z-index: 40; opacity: 0; transition: opacity .2s; }
+.backdrop { position: fixed; inset: 0; background: rgba(4,6,10,.66); z-index: 40; opacity: 0; transition: opacity .2s; }
 .backdrop.show { opacity: 1; }
 .sheet { position: fixed; left: 50%; bottom: 0; width: min(920px, 100vw - 24px); max-height: calc(100vh - 36px); transform: translate(-50%, 104%); z-index: 41; background: var(--s1); border: 1px solid var(--line2); border-bottom: 0; border-radius: 26px 26px 0 0; box-shadow: 0 -20px 60px rgba(0,0,0,.4); display: flex; flex-direction: column; transition: transform .28s cubic-bezier(.2,.8,.2,1); }
 .sheet.show { transform: translate(-50%, 0); }
@@ -272,7 +272,7 @@ textarea.inp.preview { width: 100%; flex: 1; min-height: 300px; }
 .tip { position: absolute; pointer-events: none; z-index: 2; min-width: 150px; padding: 10px 12px; border-radius: 12px; background: var(--s3); border: 1px solid var(--line2); box-shadow: var(--shadow); font-size: 12.5px; opacity: 0; transition: opacity .12s; }
 .tip.show { opacity: 1; }
 .tip .h { font-weight: 600; margin-bottom: 4px; }
-.tip .r { display: flex; justify-content: space-between; gap: 14px; color: var(--muted); }
+.tip .r { display: flex; justify-content: space-between; gap: 14px; color: var(--muted); white-space: nowrap; }
 .tip .r b { color: var(--text); font-weight: 600; }
 .tip .r i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; }
 .bars .row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(5.2em, auto); align-items: center; gap: 12px; padding: 7px 0; font-size: 13px; border-top: 1px solid var(--line); }
@@ -327,5 +327,70 @@ textarea.inp.preview { width: 100%; flex: 1; min-height: 300px; }
   .app { gap: 8px; padding: 10px 12px 8px; }
   .clock .time { font-size: 30px; }
   .grid { grid-auto-rows: 98px; gap: 10px; }
+}
+/* small landscape tablets (Galaxy Tab A7 Lite and similar: ~1000×600 or ~890×530 CSS px) */
+@media (min-aspect-ratio: 1/1) and (max-width: 1120px), (min-aspect-ratio: 1/1) and (max-height: 640px) {
+  .app { gap: 8px; padding: 8px 10px 6px; }
+  .top { gap: 10px; }
+  .clock { gap: 10px; }
+  .clock .time { font-size: 28px; }
+  .clock .date { font-size: 11.5px; }
+  .clock .date span { display: none; }
+  .tab { height: 36px; padding: 0 12px; gap: 6px; font-size: 14px; }
+  .tab:not(.on) span { display: none; }
+  .conn { height: 36px; padding: 0 12px; }
+  .conn .txt { display: none; }
+  .icon-btn { width: 38px; height: 38px; }
+  .main { grid-template-columns: minmax(0, 1fr) 262px; gap: 10px; }
+  .stage { gap: 8px; }
+  .grid { grid-template-columns: repeat(auto-fill, minmax(106px, 1fr)); grid-auto-rows: max(84px, calc((100vh - 200px) / 3 - 8px)); gap: 8px; }
+  .tile { padding: 10px 11px 9px; border-radius: 16px; }
+  .tile .ic { width: 34px; height: 34px; border-radius: 11px; font-size: 18px; }
+  .tile .ic svg.i { width: 19px; height: 19px; }
+  .tile .ic img { width: 22px; height: 22px; }
+  .tile .ic .letter { font-size: 16px; }
+  .tile.busy .ic::after { width: 34px; height: 34px; border-radius: 11px; }
+  .tile .lb { font-size: 14px; line-height: 1.2; -webkit-line-clamp: 2; }
+  .tile .sub { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .editing .tile:not(.ghost)::after { width: 22px; height: 22px; top: 7px; right: 7px; }
+  .strip { height: 52px; gap: 8px; padding: 0 8px 0 6px; }
+  .strip .who { height: 38px; padding: 0 10px 0 6px; }
+  .strip .who .t1 { font-size: 10px; }
+  .strip .who .t2 { font-size: 13px; }
+  .pill { height: 38px; font-size: 13px; padding: 0 12px 0 8px; }
+  .pill .ic { width: 24px; height: 24px; border-radius: 8px; }
+  .side { gap: 8px; }
+  .card { padding: 12px 13px; border-radius: 18px; }
+  .card h3 { margin-bottom: 8px; font-size: 11px; }
+  .u-big .v { font-size: 26px; }
+  .u-big .v small { font-size: 13px; }
+  .u-big .s { font-size: 11.5px; }
+  .ring, .ring svg { width: 66px; height: 66px; }
+  .ring .in b { font-size: 15px; }
+  .ring .in span { font-size: 9px; }
+  .u-block { font-size: 11.5px; margin-top: 8px; }
+  .prov { font-size: 12.5px; padding: 6px 0; gap: 8px; }
+  .prov .nm small { display: none; }
+  .hours { margin-top: 8px; }
+  .hours svg { height: 22px; }
+  .ev { padding: 5px 0; gap: 10px; }
+  .ev .d { width: 38px; height: 38px; border-radius: 11px; }
+  .ev .tx .n { font-size: 13px; }
+  #events-card .ev:nth-of-type(n+2) { display: none; }
+  .dock-in { gap: 2px; padding: 4px; border-radius: 18px; }
+  .dk { width: 66px; height: 44px; border-radius: 13px; gap: 2px; }
+  .dk svg.i { width: 19px; height: 19px; }
+  .dk span { font-size: 9.5px; max-width: 64px; }
+  .sheet { max-height: calc(100vh - 12px); border-radius: 20px 20px 0 0; }
+  .sheet .sh { padding: 6px 14px 6px 16px; }
+  .sheet .sh h2 { font-size: 17px; }
+  .sheet .sb { padding: 2px 16px 12px; }
+  .sheet .sf { padding: 8px 16px 10px; }
+  .field { margin-bottom: 10px; }
+  textarea.inp.preview { min-height: 160px; }
+  .kpis { gap: 8px; margin-bottom: 10px; }
+  .kpi { padding: 10px 12px; }
+  .kpi .v { font-size: 20px; }
+  .panel { padding: 12px; margin-bottom: 10px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

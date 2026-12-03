@@ -57,6 +57,17 @@ Từ lần sau chỉ cần cắm cáp: Deck tự nối, tự mở trang và gi�
 
 Máy Samsung cần [Samsung USB Driver](https://developer.samsung.com/android-usb-driver) nếu PC không nhận thiết bị.
 
+### Máy tính bảng Samsung đời phổ thông (ví dụ Galaxy Tab A7 Lite, 8,7 inch)
+
+| Việc | Cách làm |
+|---|---|
+| Trình duyệt | Dùng Chrome, không dùng Samsung Internet. Đặt `"browserPackage": "com.android.chrome"` trong cấu hình để Deck luôn mở bằng Chrome |
+| Toàn màn hình | Chrome → ⋮ → **Thêm vào màn hình chính**, rồi mở từ biểu tượng đó. Thanh địa chỉ chiếm gần 1/8 màn hình nhỏ |
+| Xoay ngang | Deck có bố cục gọn riêng cho màn hình dưới 1120 px: 5 cột x 3 hàng nút, tab chỉ hiện biểu tượng (trừ tab đang mở) |
+| Pin | Cổng USB 2.0 của PC sạc chậm (khoảng 0,5 A). Giảm độ sáng còn 40 đến 60% để pin không tụt khi dùng cả ngày |
+| Hiệu năng | Deck đã tắt hiệu ứng làm mờ nền cho chip yếu. Bật "Giảm hiệu ứng chuyển động" trong Cài đặt → Hỗ trợ nếu vẫn thấy giật |
+| Không tắt màn hình | Deck tự bật "Không khóa màn hình khi sạc" qua adb. Nếu vẫn tắt: Tùy chọn nhà phát triển → **Không khóa màn hình** |
+
 ## Sửa nút
 
 | Cách | Làm thế nào |
