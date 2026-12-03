@@ -10,7 +10,7 @@ Cập nhật: 03/12/2026. Phiên bản 0.1.0. Mục tiêu và đặc tả: `GOAL
 | App trên điện thoại (PWA, ba bố cục, cử chỉ chạm, micro, bàn phím ảo, hộp xác nhận) | Xong, có kiểm tra đầu-cuối |
 | Lệnh nói chạy ngay (mở app, thư mục, trang web, gõ, phím tắt, cuộn) | Xong, có test |
 | Vòng lặp AI (Claude computer use, hỏi trước việc khó hoàn tác, nút Dừng) | Xong theo tài liệu API, **chưa chạy với Claude thật** |
-| Cài đặt Windows (Setup.cmd, Start.cmd) | Xong, chạy trong GitHub Actions. Lần chạy đầu trên máy người dùng (03/12/2026) gặp Python cũ đứng trước trong PATH: đã sửa `Setup.cmd` tự tìm bản 3.12 trở lên, CI có ca thử riêng; chạy lại trên máy người dùng chưa xác nhận |
+| Cài đặt Windows (Setup.cmd, Start.cmd) | Xong, chạy trong GitHub Actions. Lần chạy đầu trên máy người dùng (03/12/2026) gặp Python cũ đứng trước trong PATH: đã sửa `Setup.cmd` tự tìm bản 3.12 trở lên, CI có ca thử riêng; chạy lại trên máy người dùng chưa xác nhận. Cổng 8765 trên máy đó do ứng dụng khác giữ: VoiceDesk nay tự chuyển cổng và nhớ lại (có test), chưa chạy trên máy người dùng |
 | Lưu đăng nhập (ghép nối giữ qua tắt mở máy, khóa API nhập một lần bằng ApiKey.cmd, tự khởi động bằng Autostart.cmd) | Xong, có test và kiểm tra đầu-cuối; chưa chạy trên máy người dùng |
 | Tài liệu tiếng Việt | Xong (`README.md`) |
 

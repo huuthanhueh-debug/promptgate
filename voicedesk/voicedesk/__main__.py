@@ -3,8 +3,12 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import errno
 import getpass
+import http.client
+import json
 import sys
+import urllib.request
 import webbrowser
 
 from . import __version__, apikey, autostart, config, pairing
@@ -163,6 +167,47 @@ async def _await_tailscale(exe: str, port: int, on_ready, delay: float = 3.0) ->
         return
 
 
+PORT_TRIES = 20         # ports tried, starting at the configured one, when another program holds it
+
+
+def _port_taken(e: OSError) -> bool:
+    """The port cannot be used right now: held by another program, or reserved by Windows."""
+    return e.errno in (errno.EADDRINUSE, errno.EACCES) or getattr(e, "winerror", None) in (10048, 10013)
+
+
+def _voicedesk_answers(port: int) -> bool:
+    """True when the program holding this port is a VoiceDesk host (its manifest names it)."""
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))      # never through a system proxy
+    try:
+        with opener.open(f"http://127.0.0.1:{port}/manifest.webmanifest", timeout=2) as page:
+            return json.load(page).get("name") == "VoiceDesk"
+    except (OSError, ValueError, AttributeError, http.client.HTTPException):
+        return False
+
+
+async def _listen(runner, host: str, wanted: int, tries: int = PORT_TRIES) -> tuple[int | None, str]:
+    """Open the host on the wanted port, or on the next free one when another program holds it.
+
+    Returns (port, "") or (None, what to tell the user). A port held by another VoiceDesk is never
+    taken over or skipped: two hosts would fight over the one Tailscale address.
+    """
+    from aiohttp import web
+
+    last = min(wanted + tries, 65536)
+    for port in range(wanted, last):
+        try:
+            await web.TCPSite(runner, host, port).start()
+            return port, ""
+        except OSError as e:
+            if not _port_taken(e):
+                return None, f"Không mở được cổng {port}: {e}"
+            if await asyncio.to_thread(_voicedesk_answers, port):
+                return None, (f"VoiceDesk đang chạy sẵn trên cổng {port} (một cửa sổ khác, hoặc đã tự chạy cùng Windows). "
+                              "Dùng bản đang chạy, hoặc đóng nó rồi chạy lại. Hiện lại mã QR: đóng bản cũ, rồi chạy Start.cmd --pair.")
+    return None, (f"Không mở được cổng nào từ {wanted} đến {last - 1}: đều có chương trình khác đang dùng. "
+                  "Ghi một cổng khác vào mục \"port\" trong config.json.")
+
+
 async def _serve(cfg: config.Config, args: argparse.Namespace) -> int:
     from aiohttp import web
 
@@ -176,12 +221,17 @@ async def _serve(cfg: config.Config, args: argparse.Namespace) -> int:
 
     runner = web.AppRunner(make_app(cfg, on_paired=on_paired), access_log=None)
     await runner.setup()
-    try:
-        await web.TCPSite(runner, cfg.bind, cfg.port).start()
-    except OSError as e:
-        print(f"\n  Không mở được cổng {cfg.port}: {e}\n  Có thể VoiceDesk đang chạy sẵn ở một cửa sổ khác.")
+    port, problem = await _listen(runner, cfg.bind, cfg.port)
+    if port is None:
+        print(f"\n  {problem}")
         await runner.cleanup()
         return 1
+    if port != cfg.port:
+        print(f"\n  Cổng {cfg.port} đang có chương trình khác dùng. VoiceDesk chuyển sang cổng {port}.")
+        cfg.port = port
+        if not args.port:           # a port typed on the command line is for this run only
+            config.save(cfg)
+            print("  Đã nhớ cổng này, lần sau không cần làm gì thêm.")
 
     local = f"http://127.0.0.1:{cfg.port}"
     base, remote, hint, waiting = cfg.public_url.strip(), bool(cfg.public_url.strip()), "", None

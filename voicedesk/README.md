@@ -158,7 +158,7 @@ Mở bằng Notepad, sửa, lưu, rồi chạy lại `Start.cmd`.
 | `typing` | `"unicode"` | Đổi thành `"paste"` nếu chữ có dấu bị sai trong một ứng dụng nào đó |
 | `monitor` | `1` | Màn hình mặc định |
 | `fallbacks` | `true` | Cho phép API chuyển sang model dự phòng khi model chính từ chối |
-| `port` | `8765` | Cổng nội bộ |
+| `port` | `8765` | Cổng nội bộ. Nếu cổng này đang có chương trình khác dùng, VoiceDesk tự chuyển sang cổng trống kế tiếp (thử 20 cổng) và lưu lại ở đây |
 
 ## 8. Gỡ lỗi
 
@@ -171,13 +171,15 @@ Mở bằng Notepad, sửa, lưu, rồi chạy lại `Start.cmd`.
 | Điện thoại báo "Mã ghép nối không đúng" | Mã trên máy tính đã bị đổi (`--new-token`). Chạy `Start.cmd --pair` và quét mã QR mới |
 | Điện thoại báo "Claude không nhận khóa API đang lưu" | Chạy `ApiKey.cmd` trên máy tính để nhập lại khóa |
 | Tailscale báo cần bật HTTPS | Lệnh in ra một đường link: mở link, bật HTTPS cho mạng của bạn, rồi chạy lại Start.cmd |
-| Tailscale Serve báo thiếu quyền | Mở Command Prompt bằng "Run as administrator", chạy `tailscale serve --bg 8765` một lần |
+| Tailscale Serve báo thiếu quyền | Mở Command Prompt bằng "Run as administrator", chạy `tailscale serve --bg 8765` một lần (thay 8765 bằng cổng VoiceDesk in ra lúc khởi động, nếu đã chuyển cổng) |
 | Bấm micro không có gì xảy ra | Mở bằng Chrome (không phải Samsung Internet), đã cho phép micro, và địa chỉ bắt đầu bằng `https://` |
 | Hình đen hoặc đứng yên | Máy tính đang khóa màn hình hoặc đang ngủ |
 | Nhấp không ăn vào một cửa sổ | Cửa sổ đó chạy quyền quản trị (UAC). VoiceDesk không điều khiển được loại này |
 | Chữ có dấu bị sai | Đặt `"typing": "paste"` trong config.json |
 | `Setup.cmd` báo "Python tren may qua cu" | Cài Python 3.13 (`winget install Python.Python.3.13`), đóng cửa sổ, bấm đúp lại `Setup.cmd`. Nó tự tìm bản mới bằng lệnh `py` và trong PATH, không dừng ở bản cũ đứng trước. Nếu vẫn báo cũ: đăng xuất Windows, đăng nhập lại |
-| Báo "Không mở được cổng 8765" | VoiceDesk đang chạy sẵn ở một cửa sổ khác |
+| Báo "VoiceDesk đang chạy sẵn trên cổng …" | Đã có một VoiceDesk khác chạy (cửa sổ thu nhỏ, hoặc đã tự chạy cùng Windows). Dùng bản đó, hoặc đóng nó rồi chạy lại; hiện lại mã QR bằng `Start.cmd --pair` |
+| Báo "Cổng … đang có chương trình khác dùng. VoiceDesk chuyển sang cổng …" | Không cần làm gì. Cổng mới được lưu, lần sau dùng luôn |
+| Báo "Không mở được cổng nào từ … đến …" | 20 cổng liên tiếp đều bận. Ghi một cổng khác vào mục `port` trong `config.json` |
 
 ## 9. Giới hạn cần biết
 
