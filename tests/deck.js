@@ -192,7 +192,7 @@ function req(port, method, p, opts) {
   opts = opts || {};
   return new Promise((resolve, reject) => {
     const body = opts.body ? Buffer.from(JSON.stringify(opts.body)) : null;
-    const r = http.request({ host: '127.0.0.1', port, method, path: p, headers: Object.assign({}, opts.key ? { 'x-deck-key': opts.key } : {}, body ? { 'Content-Type': 'application/json', 'Content-Length': body.length } : {}) }, (res) => {
+    const r = http.request({ host: '127.0.0.1', port, method, path: p, headers: Object.assign({}, opts.headers || {}, opts.key ? { 'x-deck-key': opts.key } : {}, body ? { 'Content-Type': 'application/json', 'Content-Length': body.length } : {}) }, (res) => {
       const parts = [];
       res.on('data', (d) => parts.push(d));
       res.on('end', () => {
@@ -218,7 +218,7 @@ async function serverTests(home) {
   try {
     for (let i = 0; i < 50 && !/127|localhost/.test(out); i++) await new Promise((r) => setTimeout(r, 100));
     const key = fs.readFileSync(path.join(dh, 'key.txt'), 'utf8').trim();
-    const ping = await req(port, 'GET', '/api/ping');
+    const ping = await req(port, 'GET', '/api/ping', { headers: { Connection: 'keep-alive' } }); // Node 18's client says "close" by default
     check('ping needs no key', ping.status === 200 && ping.json.app === 'promptgate-deck' && ping.json.t > 0);
     check('idle connections stay open for the tablet (keep-alive)', /timeout=(\d+)/.test(ping.headers['keep-alive'] || '') && Number(/timeout=(\d+)/.exec(ping.headers['keep-alive'])[1]) >= 300, ping.headers['keep-alive']);
     check('state without key → 401', (await req(port, 'GET', '/api/state')).status === 401);
