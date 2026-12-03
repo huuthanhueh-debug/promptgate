@@ -31,12 +31,13 @@ Cập nhật: 03/12/2026. Phiên bản 0.1.0. Mục tiêu và đặc tả: `GOAL
 5. ApiKey.cmd với khóa thật trong cửa sổ lệnh thật: đường đọc khóa từ bộ nhớ tạm và đường dán ẩn chữ mới thử bằng đầu vào giả lập. Kiểm tra khóa đúng (Claude chấp nhận) chưa thử.
 6. Tự khởi động sau một lần khởi động lại Windows thật, và việc Chrome trên điện thoại giữ ghép nối qua nhiều ngày.
 
-**Đã chạy và đạt trên GitHub Actions (03/12/2026):**
-- Windows (Python 3.12 và 3.13): Setup.cmd và Start.cmd chạy được; 112 test đạt, 1 bỏ qua (bài dùng lệnh `tailscale` giả lập chỉ chạy trên Linux). Có bài gõ tiếng Việt có dấu vào một cửa sổ thật bằng SendInput và bài chụp màn hình, di chuột thật.
-- Linux (Python 3.12 và 3.13): 113 test đạt.
-- Kiểm tra đầu-cuối điện thoại tới máy tính: 29/29.
+**Đã chạy và đạt trên GitHub Actions (03/12/2026, sau phần lưu đăng nhập):**
+- Windows (Python 3.12 và 3.13): Setup.cmd và Start.cmd chạy được; 144 test đạt, 3 bỏ qua (hai bài dùng lệnh `tailscale` giả lập và một bài dành cho hệ khác). Có bài gõ tiếng Việt có dấu vào một cửa sổ thật bằng SendInput và bài chụp màn hình, di chuột thật.
+- Windows, phần mới: `Autostart.cmd` bật rồi tắt được (tệp xuất hiện rồi biến mất trong thư mục Startup thử nghiệm); `ApiKey.cmd` chạy và từ chối đầu vào rỗng; **chạy chính tệp khởi động vừa tạo thì máy chủ lên thật** và trả lời ở cổng của nó.
+- Linux (Python 3.12 và 3.13): 145 test đạt, 2 bỏ qua (hai bài chỉ dành cho Windows).
+- Kiểm tra đầu-cuối điện thoại tới máy tính: 40/40.
 
-Máy Windows của GitHub không có Unikey và dùng tỉ lệ màn hình 100%, nên mục 2 ở danh sách "chưa kiểm chứng" vẫn còn nguyên.
+Máy Windows của GitHub không có Unikey, dùng tỉ lệ màn hình 100%, và không khởi động lại giữa chừng, nên mục 2 và mục 6 ở danh sách "chưa kiểm chứng" vẫn còn nguyên.
 
 ## 3. Việc tiếp theo (theo thứ tự)
 
