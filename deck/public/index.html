@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#0a0d12">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>PromptGate Deck</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <div class="app" id="app">
+    <header class="top">
+      <div class="clock"><div class="time num" id="time">--:--</div><div class="date" id="date"></div></div>
+      <nav class="tabs" id="tabs"></nav>
+      <div class="top-right">
+        <div class="conn" id="conn"><span class="dot"></span><span class="txt">Đang kết nối…</span></div>
+        <button class="icon-btn" id="btn-edit" aria-label="Sửa nút"></button>
+        <button class="icon-btn" id="btn-menu" aria-label="Cài đặt"></button>
+      </div>
+    </header>
+    <main class="main">
+      <section class="stage">
+        <div class="pages" id="pages"></div>
+        <div class="strip" id="strip"></div>
+      </section>
+      <aside class="side" id="side">
+        <div class="card usage-card" id="usage-card"></div>
+        <div class="card" id="events-card"></div>
+        <div class="card" id="sys-card"></div>
+      </aside>
+    </main>
+    <footer class="dock" id="dock"></footer>
+  </div>
+  <div class="banner" id="banner"></div>
+  <div class="toast" id="toast"></div>
+  <script src="/icons.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

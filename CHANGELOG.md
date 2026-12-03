@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased — Deck
+- New `deck/`: PromptGate Deck turns an Android tablet on a USB-C cable into a touch control panel for a Windows PC.
+  - Zero-dependency Node server on `127.0.0.1`; the tablet connects through `adb reverse`, and every call needs a pairing key.
+  - A long-running PowerShell agent (`deck/win/agent.ps1`) opens apps, focuses windows, sends key combos and pastes text.
+- Tablet UI (installable web app):
+  - swipeable pages of buttons;
+  - focus-or-launch for apps;
+  - a strip that follows the foreground app (Excel, Word, Zoom, Teams, Explorer, AI chats);
+  - "frequent at this hour" buttons learned from use;
+  - one-tap AI actions on the PC selection;
+  - prompt templates with live PromptGate scoring and an "Upgrade" button;
+  - lunar date and countdowns;
+  - on-tablet editor for buttons and pages, with undo of the last save.
+- AI token usage from local logs:
+  - Claude Code (exact, deduplicated by message and request id), Codex CLI and Gemini CLI;
+  - today, 7 and 30 days, by tool, model and project;
+  - Claude's 5-hour window: time left, burn rate, projection, and comparison with earlier peaks;
+  - API-equivalent cost at published prices.
+  - Web chats are listed as not measurable.
+- Windows install: `deck\win\Cai-dat.cmd` checks Node.js, downloads Android platform-tools, adds autostart and a desktop icon. `Go-cai-dat.cmd` removes them.
+- Tests: `tests/deck.js` (lunar calendar, key combos, pricing, log parsing on fixtures, config validation, dry-run actions, server end to end; on Windows also the real PowerShell agent), wired into CI.
+
 ## 1.4.0 — 2026-11-26 — spelling and handoff
 - Spelling auto-fix for English and Vietnamese (`scripts/lib/spell.js`), shared by every edition through `cleanFiller()`: common typos, teen-code shorthand (`ko` → `không`), Vietnamese tone marks on the wrong vowel (`cuả` → `của`, `sưả` → `sửa`), Telex keys left unconverted (`YTooi` → `Tôi`), and `i`/`im` → `I`/`I'm` in English text only. Code spans, URLs, paths and file names are never touched.
 - Where you see it: the plugin's suggest prompt tells Claude to fix spelling in all three versions; the tray popup lists each fix (`Spelling fixed: a → b`) and A/B/C use the corrected words; the claude.ai extension rewrites with the same fixer.

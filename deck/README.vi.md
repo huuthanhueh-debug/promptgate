@@ -1,0 +1,101 @@
+# PromptGate Deck
+
+Biến máy tính bảng Android thành bàn điều khiển cảm ứng cho PC Windows qua một sợi cáp USB-C. Màn hình gồm ba phần:
+
+- **Các nút** mở ứng dụng, trang web, thư mục, phím tắt và mẫu prompt.
+- **Một dải nút tự đổi** theo ứng dụng đang mở trên PC.
+- **Bảng token AI** đọc thẳng từ log trên máy, không qua dịch vụ ngoài.
+
+*English: [README.md](README.md)*
+
+## Có gì
+
+| Phần | Làm gì |
+|---|---|
+| Trang nút (vuốt ngang) | Công việc, AI, Tài chính, Máy tính; thêm, sửa, đổi chỗ nút ngay trên máy tính bảng |
+| Mở hoặc chuyển sang | Nút ứng dụng: nếu cửa sổ đã mở thì đưa lên trước, chưa mở thì mở mới |
+| Dải theo ngữ cảnh | Đang ở Excel thì hiện Lưu, Bộ lọc, Tổng nhanh. Đang chat với Claude, ChatGPT hoặc Gemini thì hiện Gửi, Ngắn hơn, Thành bảng. Word, Zoom, Teams, File Explorer cũng có dải riêng |
+| Hay dùng giờ này | Khi không có ngữ cảnh, dải hiện các nút bạn hay bấm quanh giờ hiện tại (học từ chính thói quen của bạn) |
+| AI một chạm | Bôi đen trên PC, chạm "Tóm tắt", "Dịch", "Viết lại": Deck chép phần bôi đen, mở đúng AI, dán và gửi |
+| Mẫu prompt | Ô điền ⟨người nhận⟩, ⟨chủ đề⟩…; PromptGate chấm điểm trực tiếp, nút "Nâng cấp" thay bằng bản tốt hơn |
+| Token AI | Hôm nay, 7 ngày, 30 ngày; theo công cụ, model, dự án; phiên 5 giờ của Claude (còn bao lâu, so với đỉnh các phiên trước) |
+| Âm lịch | Ngày âm hôm nay, đếm ngược giỗ, Tết, sinh nhật (âm hoặc dương) |
+| Thanh dưới | Hiện desktop, đa nhiệm, chuyển desktop ảo, âm lượng, khóa máy |
+
+## Đo được token nào
+
+| Công cụ | Nguồn | Độ chính xác |
+|---|---|---|
+| Claude Code | `~/.claude/projects/**/*.jsonl` | Chính xác từng lượt trả lời (input, output, ghi cache, đọc cache) |
+| Codex CLI | `~/.codex/sessions/**/*.jsonl` | Chính xác theo sự kiện `token_count` |
+| Gemini CLI | `~/.gemini/tmp/*/chats/session-*.json` | Chính xác theo từng tin nhắn |
+| claude.ai, ChatGPT, Gemini trên web | không có | **Không đo được.** Các trang này không công bố số token cho người dùng |
+
+"Giá trị quy theo giá API" là số tiền nếu lượng token đó được gọi qua API, theo bảng giá công bố. Gói thuê bao (Claude Pro/Max, ChatGPT Plus) không trả số này. Model chưa có giá trong bảng (Codex, Gemini) vẫn được đếm token nhưng không cộng tiền; thêm giá ở `usage.pricing` trong cấu hình nếu cần.
+
+"Phiên 5 giờ" bắt đầu từ tin nhắn Claude đầu tiên, làm tròn xuống đầu giờ, giống cách hạn mức gói thuê bao reset. Phần trăm là so với phiên lớn nhất trước đó, **không phải** hạn mức thật (Anthropic không công bố con số này).
+
+## Cài đặt (một lần)
+
+**Trên PC Windows**
+
+1. Cài [Node.js LTS](https://nodejs.org) nếu chưa có.
+2. Mở thư mục `deck\win`, chạy **`Cai-dat.cmd`**. Bộ cài:
+   - kiểm tra Node.js;
+   - tải Android platform-tools (adb, khoảng 7 MB) vào `deck\tools`;
+   - tạo lối tắt chạy ngầm khi mở Windows và biểu tượng **PromptGate Deck** trên Desktop;
+   - khởi động Deck.
+
+**Trên máy tính bảng Android**
+
+1. Cài đặt → Thông tin máy → Thông tin phần mềm: chạm 7 lần vào "Số hiệu bản tạo" để bật Tùy chọn nhà phát triển.
+2. Cài đặt → Tùy chọn nhà phát triển: bật **Gỡ lỗi USB**.
+3. Cắm cáp USB-C vào PC, bấm **Cho phép** và tick "Luôn cho phép máy tính này".
+4. Trang điều khiển tự mở trong Chrome. Menu ⋮ → **Thêm vào màn hình chính** để mở toàn màn hình như một ứng dụng.
+
+Từ lần sau chỉ cần cắm cáp: Deck tự nối, tự mở trang và giữ màn hình sáng khi đang sạc.
+
+Máy Samsung cần [Samsung USB Driver](https://developer.samsung.com/android-usb-driver) nếu PC không nhận thiết bị.
+
+## Sửa nút
+
+| Cách | Làm thế nào |
+|---|---|
+| Trên máy tính bảng | Bấm biểu tượng bút ở góc trên, chạm một nút để sửa; hoặc nhấn giữ một nút bất kỳ |
+| Trên PC bằng chuột | Bấm biểu tượng PromptGate Deck trên Desktop: trang mở trong trình duyệt, sửa y như trên máy tính bảng |
+| Chọn ứng dụng đang mở | Trong khung sửa nút, loại "Mở ứng dụng", bấm "Chọn từ ứng dụng đang mở trên PC" |
+| Sửa toàn bộ bằng JSON | Cài đặt → Nâng cao; hoặc mở `%USERPROFILE%\.promptgate-deck\config.json` |
+| Hoàn tác | Cài đặt → "Khôi phục bản trước" (mỗi lần lưu đều giữ bản cũ) |
+
+Loại hành động: mở web, mở ứng dụng, mở thư mục, phím tắt (`Ctrl+Shift+S`, `Win+Shift+S`…), dán câu soạn sẵn, gửi cho AI, mẫu prompt, âm thanh, lệnh hệ thống, chuyển trang, chuỗi lệnh.
+
+Biến dùng được trong câu và prompt: `{selection}` (phần đang bôi đen trên PC), `{clipboard}`, `{date}`, `{time}`, `{weekday}`.
+
+## An toàn
+
+- Deck chỉ nghe ở `127.0.0.1`. Máy tính bảng đi vào qua `adb reverse` trên cáp USB, nên không lộ ra mạng văn phòng hay Wi-Fi khách sạn.
+- Mọi lệnh cần mã ghép nối trong `%USERPROFILE%\.promptgate-deck\key.txt`. Xóa file này để đổi mã.
+- Không có nút nào chạy lệnh shell tùy ý. Địa chỉ `javascript:`, `data:`, `file:` bị từ chối.
+- Deck không đặt lệnh mua bán. Trang Tài chính chỉ mở trang để xem.
+- Token được đọc từ file log trên máy. Không gửi dữ liệu ra ngoài. Biểu tượng "LOGO" của nút lấy favicon từ Google; muốn tắt thì đổi biểu tượng nút sang hình có sẵn.
+
+## Lệnh
+
+| Lệnh | Việc |
+|---|---|
+| `npm run deck` | Chạy Deck (có cửa sổ, để xem log) |
+| `npm run deck:url` | In đường dẫn kèm mã ghép nối |
+| `node deck/server.js --open` | Chạy và mở trên trình duyệt PC |
+| `deck\win\Go-cai-dat.cmd` | Gỡ lối tắt, dừng Deck; giữ lại các nút |
+| `npm run test:deck` | Chạy bộ kiểm thử (không cần Windows) |
+
+## Gỡ rối
+
+| Hiện tượng | Cách xử lý |
+|---|---|
+| Máy tính bảng không tự mở trang | Kiểm tra đã bật Gỡ lỗi USB và đã bấm Cho phép. Rút ra cắm lại. Thử cáp khác (cáp chỉ sạc không truyền dữ liệu) |
+| "Mất kết nối với PC" | PC đang tắt hoặc Deck chưa chạy: bấm biểu tượng trên Desktop |
+| Nút dán chữ nhưng không thấy gì | Cửa sổ đích phải đang mở và ô nhập phải nhận Ctrl+V. Bật "Gửi luôn" chỉ khi Enter là gửi |
+| Ứng dụng chạy với quyền Administrator không nhận phím | Windows chặn chương trình thường gửi phím vào cửa sổ Admin |
+| Bảng token trống | Công cụ đó chưa ghi log trên PC này, hoặc đã tắt trong Cài đặt → Theo dõi token |
+| Xem log | `%USERPROFILE%\.promptgate-deck\deck.log` |
