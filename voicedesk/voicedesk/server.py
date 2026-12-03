@@ -15,7 +15,7 @@ from pathlib import Path
 from aiohttp import WSMsgType, web
 
 from . import __version__, config, intents
-from .actions import ActionError, Actions, squash
+from .actions import ActionError, Actions, squash, workstation_locked
 from .agent import Agent, AgentError
 from .auth import Gate
 from .dpi import enable_dpi_awareness
@@ -109,10 +109,18 @@ class Client:
                 self.edge, self.quality = EDGES[i + 1], 55
 
 
+LOCKED_TEXT = ("Máy tính đang khóa màn hình. VoiceDesk không nhìn thấy và không gõ được vào màn hình khóa, "
+               "nên hình trên điện thoại có thể là hình cũ. Hãy mở khóa trực tiếp tại máy tính.")
+UNLOCKED_TEXT = "Máy tính đã mở khóa. VoiceDesk dùng lại được."
+LOCK_WARNING = ("Sau khi khóa, điện thoại không mở khóa lại được: phải nhập PIN hoặc mật khẩu trực tiếp tại máy tính. "
+                "Chỉ đồng ý nếu đang ngồi trước máy, hoặc có người mở khóa giúp.")
+
+
 class Hub:
     """Everything shared between connected phones: the screen, the input thread, the one running agent."""
 
-    def __init__(self, cfg: config.Config, *, inputs=None, screen=None, agent_client=None, log=print) -> None:
+    def __init__(self, cfg: config.Config, *, inputs=None, screen=None, agent_client=None, log=print,
+                 lock_probe=None) -> None:
         enable_dpi_awareness()
         self.cfg = cfg
         self.log = log
@@ -131,6 +139,8 @@ class Hub:
                            emit=self._agent_event, confirm=self.ask, client=agent_client)
         self.task: asyncio.Task | None = None
         self.pending: dict | None = None        # the confirmation currently shown on the phone
+        self.probe = lock_probe or workstation_locked
+        self.locked = False                     # Windows is showing its lock screen: nothing here can see or type into it
 
     async def io(self, fn, *args):
         return await asyncio.get_running_loop().run_in_executor(self._io_pool, fn, *args)
@@ -183,6 +193,29 @@ class Hub:
             await self.send({"t": "ai", "on": now})
             await self.say("Máy tính đã có khóa Claude API. Lệnh nhiều bước dùng được rồi." if now else
                            "Khóa Claude API trên máy tính đã bị gỡ. Lệnh tức thì vẫn chạy.")
+
+    async def watch_lock(self, every: float) -> None:
+        """Tell the phones when Windows locks or unlocks: a locked screen cannot be seen or typed into from here."""
+        while True:
+            try:
+                now = bool(await asyncio.to_thread(self.probe))
+            except Exception:       # a failed check must never stop the host; assume "not locked"
+                now = False
+            if now != self.locked:
+                self.locked = now
+                self.audit.write("pc_locked", locked=now)
+                await self.say(LOCKED_TEXT if now else UNLOCKED_TEXT, who="err" if now else "pc")
+            await asyncio.sleep(every)
+
+    def pc_locked(self) -> bool:
+        try:
+            return bool(self.probe())
+        except Exception:
+            return False
+
+    def explain(self, e: Exception | str) -> str:
+        """What to tell the phone about a failed capture or keystroke: the real cause when the PC is locked."""
+        return LOCKED_TEXT if self.pc_locked() else str(e)
 
     # ---- confirmations -----------------------------------------------------------------------
 
@@ -243,19 +276,39 @@ class Hub:
             return
 
         intent = intents.parse(text, self.actions)
+        if intent and intent.kind == "lock":
+            self.task = asyncio.create_task(self._lock_after_asking(intent))     # runs as a task so the phone can answer
+            return
         if intent:
             try:
                 said = await self.io(intents.run, intent, self.actions, self.inputs)
                 self.audit.write("instant", kind=intent.kind)
                 await self.say(said, speak=True)
             except (ActionError, ValueError, OSError) as e:
-                await self.say(str(e), who="err", speak=True)
+                await self.say(self.explain(e), who="err", speak=True)
             return
         if not config.ai_ready():
             await self.say("Lệnh này cần AI nhìn màn hình, mà máy tính chưa có khóa Claude API. "
                            "Trên máy tính, chạy ApiKey.cmd để nhập khóa (chỉ một lần).", who="err", speak=True)
             return
         self.task = asyncio.create_task(self._run_agent(text))
+
+    async def _lock_after_asking(self, intent) -> None:
+        """Locking cannot be undone from the phone, so it is never done on a single spoken word."""
+        await self.send({"t": "state", "busy": True})
+        try:
+            if not await self.ask("Khóa máy tính", LOCK_WARNING):
+                await self.say("Đã hủy, chưa khóa máy.", speak=True)
+                return
+            said = await self.io(intents.run, intent, self.actions, self.inputs)
+            self.audit.write("instant", kind=intent.kind)
+            await self.say(said, speak=True)
+        except asyncio.CancelledError:
+            await self.say("Đã hủy, chưa khóa máy.", speak=True)
+        except (ActionError, ValueError, OSError) as e:
+            await self.say(self.explain(e), who="err", speak=True)
+        finally:
+            await self.send({"t": "state", "busy": False})
 
     async def _run_agent(self, text: str) -> None:
         await self.send({"t": "state", "busy": True})
@@ -272,7 +325,8 @@ class Hub:
         except Exception as e:     # an unexpected fault must reach the user, not vanish in a task
             self.log(traceback.format_exc())
             self.audit.write("agent_crash", text=repr(e))
-            await self.say(f"Lỗi không mong đợi: {type(e).__name__}. Chi tiết nằm trong cửa sổ VoiceDesk trên máy tính.",
+            await self.say(LOCKED_TEXT if self.pc_locked() else
+                           f"Lỗi không mong đợi: {type(e).__name__}. Chi tiết nằm trong cửa sổ VoiceDesk trên máy tính.",
                            who="err", speak=True)
         finally:
             await self.send({"t": "state", "busy": False})
@@ -413,6 +467,8 @@ async def _ws(request: web.Request) -> web.WebSocketResponse:
     request.app[ON_PAIRED]()
     await ws.send_json({"t": "auth", "ok": True})
     await ws.send_json(hub.hello(c))
+    if hub.locked:
+        await ws.send_json({"t": "log", "who": "err", "text": LOCKED_TEXT})
     if hub.pending:
         await ws.send_json(hub._confirm_msg())
     streamer = asyncio.create_task(hub.stream(c))
@@ -425,7 +481,7 @@ async def _ws(request: web.Request) -> web.WebSocketResponse:
                 if isinstance(data, dict):
                     await hub.handle(c, data)
             except (ValueError, TypeError, KeyError, ActionError, OSError) as e:
-                await ws.send_json({"t": "log", "who": "err", "text": str(e)})
+                await ws.send_json({"t": "log", "who": "err", "text": hub.explain(e)})
     finally:
         streamer.cancel()
         hub.clients.discard(c)
@@ -437,18 +493,20 @@ async def _ws(request: web.Request) -> web.WebSocketResponse:
 
 
 def make_app(cfg: config.Config, *, inputs=None, screen=None, agent_client=None, on_paired=lambda: None,
-             log=print, ai_poll: float = 3.0) -> web.Application:
+             log=print, ai_poll: float = 3.0, lock_probe=None, lock_poll: float = 2.0) -> web.Application:
     app = web.Application()
-    app[HUB] = Hub(cfg, inputs=inputs, screen=screen, agent_client=agent_client, log=log)
+    app[HUB] = Hub(cfg, inputs=inputs, screen=screen, agent_client=agent_client, log=log, lock_probe=lock_probe)
     app[ON_PAIRED] = on_paired
     for route in STATIC:
         app.router.add_get(route, _static)
     app.router.add_get("/ws", _ws)
 
     async def _background(app_: web.Application):
-        watcher = asyncio.create_task(app_[HUB].watch_ai(ai_poll))
+        watchers = [asyncio.create_task(app_[HUB].watch_ai(ai_poll)),
+                    asyncio.create_task(app_[HUB].watch_lock(lock_poll))]
         yield
-        watcher.cancel()
+        for w in watchers:
+            w.cancel()
         app_[HUB].close()
 
     app.cleanup_ctx.append(_background)

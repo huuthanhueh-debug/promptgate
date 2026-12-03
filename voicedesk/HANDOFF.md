@@ -29,7 +29,8 @@ Cập nhật: 03/12/2026. Phiên bản 0.1.0. Mục tiêu và đặc tả: `GOAL
 3. Tailscale Serve thật: cú pháp `tailscale serve --bg 8765` lấy từ tài liệu, chưa chạy với Tailscale thật. Có thể cần bật HTTPS cho mạng và chạy quyền quản trị lần đầu.
 4. Điện thoại gập thật: kích thước ba bố cục dùng số gần đúng (412x915, 768x840, 915x412). Nhận giọng nói tiếng Việt của Chrome chưa thử thật.
 5. ApiKey.cmd với khóa thật trong cửa sổ lệnh thật: đường đọc khóa từ bộ nhớ tạm và đường dán ẩn chữ mới thử bằng đầu vào giả lập. Kiểm tra khóa đúng (Claude chấp nhận) chưa thử.
-6. Tự khởi động sau một lần khởi động lại Windows thật, và việc Chrome trên điện thoại giữ ghép nối qua nhiều ngày.
+6. Nhận ra màn hình khóa trên Windows thật: phép kiểm tra (`OpenInputDesktop` trả về lỗi 5 khi desktop bảo mật đang hiện) chỉ thử được chiều "không khóa" trên máy Windows của GitHub Actions. Chiều "đang khóa" suy ra từ tài liệu Windows và từ lỗi người dùng gặp, chưa thử trên máy thật. Nếu không nhận ra, người dùng vẫn thấy hình cũ và lỗi cũ như trước.
+7. Tự khởi động sau một lần khởi động lại Windows thật, và việc Chrome trên điện thoại giữ ghép nối qua nhiều ngày.
 
 **Đã chạy và đạt trên GitHub Actions (03/12/2026, sau phần lưu đăng nhập):**
 - Windows (Python 3.12 và 3.13): Setup.cmd và Start.cmd chạy được; 144 test đạt, 3 bỏ qua (hai bài dùng lệnh `tailscale` giả lập và một bài dành cho hệ khác). Có bài gõ tiếng Việt có dấu vào một cửa sổ thật bằng SendInput và bài chụp màn hình, di chuột thật.
@@ -54,7 +55,7 @@ Máy Windows của GitHub không có Unikey, dùng tỉ lệ màn hình 100%, v�
 |---|---|---|
 | 1 | Mã nguồn nằm ở đâu lâu dài | Tạm đặt trong thư mục `voicedesk/` trên một nhánh của kho PromptGate (kho công khai). Nên chuyển sang kho riêng, để riêng tư |
 | 2 | Có cần tự khởi động cùng Windows | **Đã làm 03/12/2026** theo yêu cầu giữ đăng nhập qua các lần tắt mở máy: Setup.cmd hỏi một lần, `Autostart.cmd` bật tắt sau đó. Vẫn không chạy ẩn (cửa sổ thu nhỏ, tệp `.cmd` đọc được trong thư mục Startup). Chưa làm: tự đăng nhập Windows sau khi bật máy, vì đó là đánh đổi bảo mật để người dùng tự quyết |
-| 3 | Màn hình khóa | **Đã chốt 03/12/2026:** chấp nhận giới hạn này, không làm bản dịch vụ hệ thống. Vẫn cần để máy không ngủ khi muốn điều khiển từ xa |
+| 3 | Màn hình khóa | Giới hạn vẫn còn: không làm bản dịch vụ hệ thống. Chạy thật trên máy người dùng (03/12/2026) cho thấy hậu quả: sau khi khóa, điện thoại hiện hình cũ kèm lỗi `SendInput was blocked` và không nhập được mật khẩu. Đã làm: nhận ra màn hình khóa (`workstation_locked` trong `actions.py`) và báo rõ lên điện thoại; "khóa máy" hỏi xác nhận trước. **Chờ người dùng quyết:** có làm dịch vụ chạy quyền hệ thống để nhập PIN từ xa không (cần quyền quản trị lúc cài, rủi ro bảo mật lớn hơn, không thử được ngoài máy thật) |
 | 4 | Model AI mặc định | `claude-opus-5-5`. Có thể đổi sang model rẻ hơn sau khi đo chi phí thật |
 | 5 | Mã hóa khóa API khi lưu | Hiện lưu văn bản thường trong `%APPDATA%\VoiceDesk` (chỉ tài khoản Windows đó đọc được). Có thể dùng Windows DPAPI để mã hóa theo tài khoản; chưa làm |
 

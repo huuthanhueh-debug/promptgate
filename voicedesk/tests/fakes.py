@@ -121,6 +121,9 @@ class FakeActions:
         self.calls.append(("open_url", url))
         return url
 
+    def lock(self):
+        self.calls.append(("lock",))
+
 
 # ---- Claude API ---------------------------------------------------------------------------------
 

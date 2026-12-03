@@ -94,6 +94,7 @@ Trong **Cài đặt** có thể đổi sang kiểu **Bàn rê** (di ngón như t
 | "cuộn xuống", "cuộn lên 3 lần" | Cuộn |
 | "màn hình nền" | Thu hết cửa sổ (Win D) |
 | "dừng" | Ngắt lệnh AI đang chạy |
+| "khóa máy" | Hỏi lại trước (hộp **Cần xác nhận**), vì điện thoại không mở khóa lại được. Chỉ đồng ý khi đang ngồi trước máy |
 
 Câu nào không khớp bảng trên sẽ được chuyển cho AI (nếu đã bật). Ví dụ "mở thư mục **này**" hay "nhấn nút Gửi" cần nhìn màn hình nên thuộc về AI.
 
@@ -173,7 +174,8 @@ Mở bằng Notepad, sửa, lưu, rồi chạy lại `Start.cmd`.
 | Tailscale báo cần bật HTTPS | Lệnh in ra một đường link: mở link, bật HTTPS cho mạng của bạn, rồi chạy lại Start.cmd |
 | Tailscale Serve báo thiếu quyền | Mở Command Prompt bằng "Run as administrator", chạy `tailscale serve --bg 8765` một lần (thay 8765 bằng cổng VoiceDesk in ra lúc khởi động, nếu đã chuyển cổng) |
 | Bấm micro không có gì xảy ra | Mở bằng Chrome (không phải Samsung Internet), đã cho phép micro, và địa chỉ bắt đầu bằng `https://` |
-| Hình đen hoặc đứng yên | Máy tính đang khóa màn hình hoặc đang ngủ |
+| Điện thoại báo "Máy tính đang khóa màn hình…" và hình đứng yên | Windows đang ở màn hình khóa hoặc màn hình đăng nhập. VoiceDesk không nhìn thấy và không gõ được vào đó. **Mở khóa trực tiếp tại máy tính** (PIN, mật khẩu hoặc vân tay). Mở xong, điện thoại tự báo "Máy tính đã mở khóa" và dùng lại bình thường, không cần ghép nối lại |
+| Hình đen hoặc đứng yên (không có báo khóa) | Máy tính đang ngủ hoặc tắt màn hình. Đánh thức máy bằng chuột hoặc phím tại máy |
 | Nhấp không ăn vào một cửa sổ | Cửa sổ đó chạy quyền quản trị (UAC). VoiceDesk không điều khiển được loại này |
 | Chữ có dấu bị sai | Đặt `"typing": "paste"` trong config.json |
 | `Setup.cmd` báo "Python tren may qua cu" | Cài Python 3.13 (`winget install Python.Python.3.13`), đóng cửa sổ, bấm đúp lại `Setup.cmd`. Nó tự tìm bản mới bằng lệnh `py` và trong PATH, không dừng ở bản cũ đứng trước. Nếu vẫn báo cũ: đăng xuất Windows, đăng nhập lại |
@@ -183,7 +185,7 @@ Mở bằng Notepad, sửa, lưu, rồi chạy lại `Start.cmd`.
 
 ## 9. Giới hạn cần biết
 
-- **Màn hình khóa:** VoiceDesk là chương trình thường, không phải dịch vụ hệ thống, nên không nhìn thấy và không gõ được vào màn hình khóa, màn hình đăng nhập hay hộp thoại UAC. Nếu Windows tự khóa sau vài phút, hãy tắt tự khóa và tắt chế độ ngủ khi cần điều khiển từ xa. Lệnh "khóa máy" sẽ khóa thật và không mở lại từ xa được.
+- **Màn hình khóa:** VoiceDesk là chương trình thường, không phải dịch vụ hệ thống, nên không nhìn thấy và không gõ được vào màn hình khóa, màn hình đăng nhập hay hộp thoại UAC. Khi gặp tình huống đó, VoiceDesk nhận ra và báo thẳng lên điện thoại ("Máy tính đang khóa màn hình…") thay vì để hình cũ và lỗi khó hiểu; phải mở khóa trực tiếp tại máy tính. Nếu Windows tự khóa sau vài phút, hãy tắt tự khóa và tắt chế độ ngủ khi cần điều khiển từ xa (Windows: Settings, Accounts, Sign-in options, mục hỏi khi nào phải đăng nhập lại sau khi vắng mặt; tên mục có thể khác giữa các bản Windows). Lệnh "khóa máy" nay hỏi xác nhận trước, vì sau khi khóa không mở lại từ xa được.
 - **Phải bật máy và đăng nhập Windows trước:** VoiceDesk tự chạy sau khi đăng nhập (nếu đã bật tự khởi động), nhưng không tự bật máy và không qua được màn hình đăng nhập. Chưa có tính năng đánh thức máy từ xa. Windows có thể đặt tự đăng nhập khi bật máy (`netplwiz`); cách đó bỏ lớp mật khẩu lúc mở máy, nên chỉ dùng khi máy đặt ở nơi không ai khác chạm tới được.
 - **Chưa có:** truyền âm thanh, chuyển tệp, đồng bộ clipboard, xem nhiều màn hình cùng lúc.
 - **AI có thể nhấp nhầm.** Hãy nhìn màn hình khi AI làm việc và dùng nút Dừng khi cần.

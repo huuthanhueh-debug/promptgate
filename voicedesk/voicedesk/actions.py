@@ -240,3 +240,25 @@ class Actions:
             if not tool:
                 raise ActionError("Máy này không hỗ trợ khóa màn hình từ xa.")
             _spawn([tool, "lock-session"])
+
+
+def workstation_locked() -> bool:
+    """True while Windows shows the lock screen, the sign-in screen or a UAC prompt.
+
+    Those run on a separate secure desktop that a normal program can neither see nor type into. Windows
+    refuses a normal program access to the desktop that currently receives input, and that refusal
+    ("access denied") is the signal. Any other outcome, and any other system, counts as not locked.
+    """
+    if sys.platform != "win32":
+        return False
+    import ctypes
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    user32.OpenInputDesktop.restype = ctypes.c_void_p
+    user32.OpenInputDesktop.argtypes = [ctypes.c_uint32, ctypes.c_int, ctypes.c_uint32]
+    user32.CloseDesktop.argtypes = [ctypes.c_void_p]
+    ctypes.set_last_error(0)
+    handle = user32.OpenInputDesktop(0, False, 0x0100)          # DESKTOP_SWITCHDESKTOP
+    if handle:
+        user32.CloseDesktop(handle)
+        return False
+    return ctypes.get_last_error() == 5                         # ERROR_ACCESS_DENIED
