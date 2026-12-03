@@ -65,8 +65,37 @@ Máy Samsung cần [Samsung USB Driver](https://developer.samsung.com/android-us
 | Toàn màn hình | Chrome → ⋮ → **Thêm vào màn hình chính**, rồi mở từ biểu tượng đó. Thanh địa chỉ chiếm gần 1/8 màn hình nhỏ |
 | Xoay ngang | Deck có bố cục gọn riêng cho màn hình dưới 1120 px: 5 cột x 3 hàng nút, tab chỉ hiện biểu tượng (trừ tab đang mở) |
 | Pin | Cổng USB 2.0 của PC sạc chậm (khoảng 0,5 A). Giảm độ sáng còn 40 đến 60% để pin không tụt khi dùng cả ngày |
-| Hiệu năng | Deck đã tắt hiệu ứng làm mờ nền cho chip yếu. Bật "Giảm hiệu ứng chuyển động" trong Cài đặt → Hỗ trợ nếu vẫn thấy giật |
+| Hiệu năng | Chế độ nhẹ tự bật trên máy này (xem mục dưới). Nếu vẫn thấy giật: Cài đặt của Deck → **Chế độ nhẹ: Bật** |
 | Không tắt màn hình | Deck tự bật "Không khóa màn hình khi sạc" qua adb. Nếu vẫn tắt: Tùy chọn nhà phát triển → **Không khóa màn hình** |
+
+## Chế độ nhẹ cho máy tính bảng yếu
+
+Máy tính bảng báo từ 4 GB RAM trở xuống (Galaxy Tab A7 Lite báo 2 hoặc 4) tự chuyển sang chế độ nhẹ:
+
+| Bình thường | Chế độ nhẹ |
+|---|---|
+| Nút có ánh màu chuyển sắc, nền có quầng sáng | Nút phẳng, nền phẳng, vẫn giữ ô biểu tượng màu |
+| Bóng đổ dưới thanh dưới, thông báo, bảng trượt | Không bóng đổ, dùng viền |
+| Chấm đỏ nhấp nháy khi mất kết nối, nút rung khi sửa | Chấm đứng yên, nút sửa có viền gạch |
+| Bấm tab thì trang trượt sang | Bấm tab thì trang hiện ngay |
+
+Đổi tay: Cài đặt → **Chế độ nhẹ**: Tự động, Bật hoặc Tắt. Lựa chọn lưu riêng trên từng máy, nên mở Deck trên PC vẫn đủ hiệu ứng.
+
+Ở mọi chế độ, Deck còn:
+- chỉ vẽ lại phần có dữ liệu đổi, không vẽ lại cả màn hình;
+- không vẽ gì khi màn hình tablet tắt, mở lại thì cập nhật một lần;
+- đồng hồ chỉ đổi mỗi phút, số CPU và RAM chỉ gửi khi đổi rõ;
+- dùng font Be Vietnam Pro lưu ngay trên PC, không tải từ Google: trang mở nhanh hơn và vẫn hiện đúng font khi tablet không có Internet.
+
+Đo trên Chrome với CPU chậm đi 6 lần, màn hình 893 × 533 như A7 Lite:
+
+| Chỉ số | Trước | Chế độ nhẹ |
+|---|---|---|
+| CPU dùng khi để yên, mỗi phút | 728 ms | khoảng 200 ms |
+| Số lần tính lại bố cục khi để yên, mỗi phút | 22 | 2 đến 4 |
+| Hiện hình đầu tiên | 456 ms | 124 đến 144 ms |
+| Yêu cầu ra trang ngoài | 12 (Google Fonts) | 0 |
+| Bấm qua 5 tab rồi về | 1435 ms | khoảng 340 ms |
 
 ## Độ nhạy: bấm là hiện
 

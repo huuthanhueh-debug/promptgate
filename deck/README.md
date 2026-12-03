@@ -45,6 +45,22 @@ Small 8 to 9 inch tablets (Galaxy Tab A7 Lite and similar) get a compact landsca
 - The HTTP connection stays open, `/api/*` bypasses the service worker, and a re-plugged cable reconnects in about a second.
 - Settings → "Đo độ nhạy" measures the cable round trip (usually under 15 ms) and shows the last tap's total and PC time.
 
+## Lite mode
+
+Tablets that report 4 GB of RAM or less (the Galaxy Tab A7 Lite reports 2 or 4) switch to lite mode by themselves: flat tiles, no shadows, no looping animations, and a tab tap jumps straight to its page. Settings → "Chế độ nhẹ" sets Auto, On or Off for that device only.
+
+In every mode the deck redraws only what changed, draws nothing while the screen is off, and loads no file from another site: the font is served by the PC and kept by the service worker.
+
+Measured with Chrome's CPU throttled 6x at the A7 Lite's 893 × 533 CSS px:
+
+| | Before | Lite mode |
+|---|---|---|
+| Main-thread work while idle, per minute | 728 ms | about 200 ms |
+| Layouts while idle, per minute | 22 | 2 to 4 |
+| First paint | 456 ms | 124 to 144 ms |
+| Requests to other sites | 12 (Google Fonts) | 0 |
+| Tap through 5 tabs and back | 1435 ms | about 340 ms |
+
 ## Security
 
 - The server listens on `127.0.0.1` only; the tablet reaches it through `adb reverse` over the cable.

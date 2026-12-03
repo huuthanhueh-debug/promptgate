@@ -1,7 +1,8 @@
 // PromptGate Deck service worker: keeps the app shell on the tablet so it opens instantly and shows
 // a clear "waiting for the PC" state when the cable is out. API calls are never cached.
-const CACHE = 'deck-shell-v2';
-const SHELL = ['/', '/index.html', '/app.css', '/app.js', '/icons.js', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
+const CACHE = 'deck-shell-v3';
+const FONTS = ['300-latin', '400-latin', '400-vietnamese', '500-latin', '500-vietnamese', '600-latin', '600-vietnamese'].map((x) => `/fonts/be-vietnam-pro-${x}.woff2`);
+const SHELL = ['/', '/index.html', '/app.css', '/app.js', '/icons.js', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'].concat(FONTS);
 self.addEventListener('install', (e) => {
   // Button taps (/api/...) go straight to the network without waking this worker: on a slow tablet,
   // starting an idle service worker can add a noticeable delay to every tap (Chrome 123+).

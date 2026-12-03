@@ -11,6 +11,33 @@
     get(k) { try { return localStorage.getItem(k); } catch (_) { return null; } },
     set(k, v) { try { localStorage.setItem(k, v); } catch (_) { /* private mode */ } },
   };
+  // Writes markup only when it changed, so a weak tablet skips the layout and paint work for
+  // data that arrived again unchanged (status pings, the same CPU figure, the minute tick).
+  function setHTML(el, html) {
+    if (!el || el.__html === html) return false;
+    el.innerHTML = html; el.__html = html;
+    return true;
+  }
+
+  // ------------------------------------------------------------ lite mode
+  // Weak tablets (4 GB of RAM or less, e.g. Galaxy Tab A7 Lite) get flat tiles, no shadows or looping
+  // animations, and instant page changes. Settings → "Chế độ nhẹ" overrides the guess on each device.
+  function liteGuess() {
+    try {
+      if (navigator.deviceMemory && navigator.deviceMemory <= 4) return true;
+      if (/\bSM-[TX][2-5]\d\d\b/.test(navigator.userAgent)) return true; // Galaxy Tab A series, older UA format
+      return !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    } catch (_) { return false; }
+  }
+  const liteMode = () => store.get('deck.lite') || 'auto';
+  function applyLite() {
+    const m = liteMode();
+    const on = m === 'on' || (m === 'auto' && liteGuess());
+    document.documentElement.classList.toggle('lite', on);
+    return on;
+  }
+  let LITE = applyLite();
+
   const WEEKDAYS = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
   const PROVIDERS = { claude: 'var(--p-claude)', codex: 'var(--p-codex)', gemini: 'var(--p-gemini)' };
   const COLORS = ['gold', 'amber', 'coral', 'rose', 'violet', 'indigo', 'blue', 'cyan', 'teal', 'green', 'lime', 'slate'];
@@ -97,12 +124,12 @@
     es = new EventSource('/api/events?k=' + encodeURIComponent(KEY));
     const on = (ev, fn) => es.addEventListener(ev, (e) => { try { fn(JSON.parse(e.data)); } catch (err) { console.error(ev, err); } });
     on('state', (d) => { failCount = 0; takeState(d); });
-    on('config', (c) => { S.cfg = c; S.ctx = matchCtx(S.fg); renderAll(); });
-    on('usage', (u) => { S.usage = u; renderUsage(); if (usageSheet) usageSheet.refresh(); });
-    on('sys', (s) => { S.sys = s; renderSys(); });
-    on('fg', (f) => { S.fg = f; const c = matchCtx(f); if (c !== S.ctx) { S.ctx = c; renderStrip(); } });
-    on('status', (s) => { S.status = s; renderConn(); });
-    on('meta', (m) => { if (m.hot) S.hot = m.hot; if (m.events) S.events = m.events; if (m.lunar) S.lunar = m.lunar; renderStrip(); renderEvents(); renderClock(); });
+    on('config', (c) => { S.cfg = c; S.ctx = matchCtx(S.fg); draw(renderAll); });
+    on('usage', (u) => { S.usage = u; draw(renderUsage); if (usageSheet) usageSheet.refresh(); });
+    on('sys', (s) => { S.sys = s; draw(renderSys); });
+    on('fg', (f) => { S.fg = f; const c = matchCtx(f); if (c !== S.ctx) { S.ctx = c; draw(renderStrip); } });
+    on('status', (s) => { S.status = s; draw(renderConn); });
+    on('meta', (m) => { if (m.hot) S.hot = m.hot; if (m.events) S.events = m.events; if (m.lunar) S.lunar = m.lunar; draw(() => { renderStrip(); renderEvents(); renderClock(); }); });
     es.onopen = () => { setConnected(true); measure(); };
     es.onerror = () => {
       setConnected(false);
@@ -112,11 +139,14 @@
       }
     };
   }
+  // While the screen is off or another app is in front, keep the data and draw once on return.
+  let dirty = false;
+  function draw(fn) { if (document.hidden) dirty = true; else fn(); }
   function setConnected(ok) {
     S.connected = ok;
     renderConn();
     const b = $('#banner');
-    b.innerHTML = I.svg('plug') + '<span>Mất kết nối với PC. Kiểm tra cáp USB-C và PromptGate Deck trên PC.</span>';
+    setHTML(b, I.svg('plug') + '<span>Mất kết nối với PC. Kiểm tra cáp USB-C và PromptGate Deck trên PC.</span>');
     b.classList.toggle('show', !ok && !!S.cfg);
   }
 
@@ -165,19 +195,20 @@
     document.title = S.cfg.title || 'PromptGate Deck';
     renderClock(); renderTabs(); renderPages(); renderStrip(); renderDock();
     renderUsage(); renderEvents(); renderSys(); renderConn();
-    $('#btn-edit').innerHTML = I.svg(S.edit ? 'check' : 'pen');
+    setHTML($('#btn-edit'), I.svg(S.edit ? 'check' : 'pen'));
     $('#btn-edit').classList.toggle('on', S.edit);
-    $('#btn-menu').innerHTML = I.svg('sliders');
+    setHTML($('#btn-menu'), I.svg('sliders'));
     $('#app').classList.toggle('editing', S.edit);
   }
 
   function greeting(h) { return h < 11 ? 'Chào buổi sáng' : h < 14 ? 'Chào buổi trưa' : h < 18 ? 'Chào buổi chiều' : 'Chào buổi tối'; }
   function renderClock() {
     const d = new Date();
-    $('#time').textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    const te = $('#time'); if (te.textContent !== hm) te.textContent = hm;
     const owner = S.cfg && S.cfg.owner ? ', ' + S.cfg.owner : '';
     const lun = S.lunar ? `Âm lịch ${S.lunar.text}` : '';
-    $('#date').innerHTML = `<b>${WEEKDAYS[d.getDay()]}, ${d.getDate()} tháng ${d.getMonth() + 1}</b><span>${esc(lun)}${lun ? ' · ' : ''}${greeting(d.getHours())}${esc(owner)}</span>`;
+    setHTML($('#date'), `<b>${WEEKDAYS[d.getDay()]}, ${d.getDate()} tháng ${d.getMonth() + 1}</b><span>${esc(lun)}${lun ? ' · ' : ''}${greeting(d.getHours())}${esc(owner)}</span>`);
   }
 
   function renderConn() {
@@ -188,19 +219,20 @@
     let txt, cls;
     if (!S.connected) { txt = 'Mất kết nối'; cls = 'bad'; }
     else if (S.status && S.status.agent && !S.status.agent.ready) { txt = 'PC đang khởi động…'; cls = ''; }
-    else if (usb) { txt = 'USB · ' + (usb.model || 'đã nối') + (S.rtt != null ? ' · ' + Math.max(1, Math.round(S.rtt)) + ' ms' : ''); cls = 'ok'; }
+    else if (usb) { txt = 'USB · ' + (usb.model || 'đã nối'); cls = 'ok'; }
     else if (unauth) { txt = 'Bấm "Cho phép" trên máy tính bảng'; cls = ''; }
     else { txt = S.status && S.status.agent && S.status.agent.kind === 'dry-run' ? 'Chế độ thử' : 'Đã nối PC'; cls = 'ok'; }
-    el.className = 'conn ' + cls;
-    el.title = txt + (S.rtt != null ? ` · độ trễ ${Math.round(S.rtt)} ms` : '');
-    el.innerHTML = `<span class="dot"></span><span class="txt">${esc(txt)}</span>`;
+    if (el.className !== 'conn ' + cls) el.className = 'conn ' + cls;
+    const title = txt + (S.rtt != null ? ` · độ trễ ${Math.round(S.rtt)} ms` : '');
+    if (el.title !== title) el.title = title;
+    setHTML(el, `<span class="dot"></span><span class="txt">${esc(txt)}</span>`);
   }
 
   function renderTabs() {
     const pages = S.cfg.pages;
     if (S.page >= pages.length) S.page = 0;
     const tabs = pages.map((p, i) => `<button class="tab${i === S.page ? ' on' : ''}" data-i="${i}">${iconFor(p.icon)}<span>${esc(p.name)}</span></button>`).join('');
-    $('#tabs').innerHTML = `<div class="tabs-in">${tabs}${S.edit ? `<button class="tab add" data-add="1">${I.svg('plus')}<span>Trang</span></button>` : ''}</div>`;
+    setHTML($('#tabs'), `<div class="tabs-in">${tabs}${S.edit ? `<button class="tab add" data-add="1">${I.svg('plus')}<span>Trang</span></button>` : ''}</div>`);
   }
   function iconFor(name) { return I.has(name) ? I.svg(name) : `<span>${esc(name)}</span>`; }
 
@@ -243,12 +275,13 @@
   function renderPages() {
     const el = $('#pages');
     const keep = el.scrollLeft;
-    el.innerHTML = S.cfg.pages.map((p, pi) => {
+    const html = S.cfg.pages.map((p, pi) => {
       const tiles = p.tiles.map((t, ti) => tileHtml(t, `page:${pi}:${ti}`)).join('');
       const add = S.edit ? `<button class="tile ghost" data-new="page:${pi}">${I.svg('plus')}<span>Thêm nút</span></button>` : '';
       const empty = !p.tiles.length && !S.edit ? `<div class="page-empty"><div>${I.svg('grid')}<p>Trang trống. Bấm biểu tượng bút ở góc trên để thêm nút.</p></div></div>` : '';
       return `<div class="page" data-pi="${pi}">${empty || `<div class="grid">${tiles}${add}</div>`}</div>`;
     }).join('');
+    if (!setHTML(el, html)) return;
     requestAnimationFrame(() => {
       const target = S.page * el.clientWidth;
       el.scrollLeft = Math.abs(keep - target) < 4 ? keep : target;
@@ -259,7 +292,7 @@
     const el = $('#pages');
     S.page = Math.max(0, Math.min(S.cfg.pages.length - 1, i));
     store.set('deck.page', String(S.page));
-    el.scrollTo({ left: S.page * el.clientWidth, behavior: smooth === false ? 'auto' : 'smooth' });
+    el.scrollTo({ left: S.page * el.clientWidth, behavior: smooth === false || LITE ? 'auto' : 'smooth' });
     $$('.tab[data-i]').forEach((b) => b.classList.toggle('on', Number(b.dataset.i) === S.page));
   }
 
@@ -289,16 +322,16 @@
       who = { t1: 'Hay dùng', t2: `quanh ${new Date().getHours()} giờ`, icon: 'clock' };
     }
     if (!tiles.length) {
-      el.innerHTML = `<div class="who">${I.svg('layers')}<div><div class="t1">Theo ngữ cảnh</div><div class="t2">Chờ ứng dụng</div></div></div><div class="hint">Dải này tự đổi theo ứng dụng đang mở trên PC (Excel, Word, Zoom, khi chat với AI…) và học các nút bạn hay bấm.</div>`;
+      setHTML(el, `<div class="who">${I.svg('layers')}<div><div class="t1">Theo ngữ cảnh</div><div class="t2">Chờ ứng dụng</div></div></div><div class="hint">Dải này tự đổi theo ứng dụng đang mở trên PC (Excel, Word, Zoom, khi chat với AI…) và học các nút bạn hay bấm.</div>`);
       return;
     }
     const pills = tiles.map((t, i) => `<button class="pill c-${t.color}" data-id="${esc(t.id)}" data-loc="${locBase ? `${locBase}:${i}` : esc(locate(t.id) || '')}"><span class="ic">${tileIcon(t)}</span>${esc(t.label)}</button>`).join('');
-    el.innerHTML = `<div class="who">${I.svg(who.icon)}<div style="min-width:0"><div class="t1">${esc(who.t1)}</div><div class="t2">${esc(who.t2)}</div></div></div><div class="row">${pills}</div>`;
+    setHTML(el, `<div class="who">${I.svg(who.icon)}<div style="min-width:0"><div class="t1">${esc(who.t1)}</div><div class="t2">${esc(who.t2)}</div></div></div><div class="row">${pills}</div>`);
   }
 
   function renderDock() {
     const items = S.cfg.dock.map((t, i) => `<button class="dk" data-id="${esc(t.id)}" data-loc="dock:${i}" title="${esc(t.label)}">${tileIcon(t)}<span>${esc(t.label)}</span></button>`).join('');
-    $('#dock').innerHTML = items ? `<div class="dock-in">${items}${S.edit && S.cfg.dock.length < 10 ? `<button class="dk" data-new="dock">${I.svg('plus')}<span>Thêm</span></button>` : ''}</div>` : (S.edit ? `<div class="dock-in"><button class="dk" data-new="dock">${I.svg('plus')}<span>Thêm</span></button></div>` : '');
+    setHTML($('#dock'), items ? `<div class="dock-in">${items}${S.edit && S.cfg.dock.length < 10 ? `<button class="dk" data-new="dock">${I.svg('plus')}<span>Thêm</span></button>` : ''}</div>` : (S.edit ? `<div class="dock-in"><button class="dk" data-new="dock">${I.svg('plus')}<span>Thêm</span></button></div>` : ''));
   }
 
   // ------------------------------------------------------------ usage card
@@ -319,8 +352,8 @@
   function renderUsage() {
     const el = $('#usage-card');
     const u = S.usage;
-    if (!u) { el.innerHTML = `<h3>Token AI hôm nay</h3><div class="u-big"><div class="s">Đang đọc nhật ký trên PC…</div></div>`; return; }
-    if (u.enabled === false) { el.innerHTML = `<h3>Token AI</h3><div class="u-big"><div class="s">Đã tắt theo dõi token trong Cài đặt.</div></div>`; return; }
+    if (!u) { setHTML(el, `<h3>Token AI hôm nay</h3><div class="u-big"><div class="s">Đang đọc nhật ký trên PC…</div></div>`); return; }
+    if (u.enabled === false) { setHTML(el, `<h3>Token AI</h3><div class="u-big"><div class="s">Đã tắt theo dõi token trong Cài đặt.</div></div>`); return; }
     const [v, unit] = tokParts(u.totals.today);
     const cost = u.providers.reduce((a, p) => a + (p.today.cost || 0), 0);
     const y = u.totals.yesterday;
@@ -343,12 +376,11 @@
     const hours = Array(24).fill(0);
     u.providers.forEach((p) => p.hours.forEach((x, i) => { hours[i] += x; }));
     const nowH = new Date().getHours();
-    el.innerHTML = `<h3>Token AI hôm nay <span class="more">Chi tiết ${I.svg('chevronRight')}</span></h3>
+    setHTML(el, `<h3>Token AI hôm nay <span class="more">Chi tiết ${I.svg('chevronRight')}</span></h3>
       <div class="u-head"><div class="u-big"><div class="v num">${v}<small>${unit ? unit + ' ' : ''}token</small></div>
       <div class="s">≈ ${usd(cost)}${delta != null ? ` · <span class="delta ${delta >= 0 ? 'up' : 'down'}">${delta >= 0 ? '▲' : '▼'} ${Math.abs(delta)}%</span> so hôm qua` : ''}</div></div>${ring}</div>
       ${blockLine}${rows}
-      <div class="hours">${hourBars(hours, nowH)}<div class="lbl"><span>0h</span><span>6h</span><span>12h</span><span>18h</span><span>23h</span></div></div>`;
-    $$('.more svg', el).forEach((s) => { s.style.width = '14px'; s.style.height = '14px'; });
+      <div class="hours">${hourBars(hours, nowH)}<div class="lbl"><span>0h</span><span>6h</span><span>12h</span><span>18h</span><span>23h</span></div></div>`);
   }
   const minsShort = (m) => `${Math.floor(m / 60)}:${pad(m % 60)}`;
   function agoText(ts) {
@@ -372,21 +404,39 @@
     const el = $('#events-card');
     if (!S.events || !S.events.length) { el.style.display = 'none'; return; }
     el.style.display = '';
-    el.innerHTML = `<h3>Sắp tới</h3>` + S.events.slice(0, 3).map((e) => {
+    setHTML(el, `<h3>Sắp tới</h3>` + S.events.slice(0, 3).map((e) => {
       const [d, m] = e.dateText.split('/');
       const left = e.days === 0 ? 'Hôm nay' : e.days === 1 ? 'Ngày mai' : `còn ${e.days} ngày`;
       return `<div class="ev${e.soon ? ' soon' : ''}"><div class="d"><b>${d}</b><span>th ${m}</span></div><div class="tx"><div class="n">${esc(e.name)}</div><div class="w">${e.lunar ? 'Âm lịch ' + esc(e.lunar) : 'Dương lịch'}</div></div><div class="left">${left}</div></div>`;
-    }).join('');
+    }).join(''));
   }
 
   function renderSys() {
     const el = $('#sys-card');
     const s = S.sys;
     const bat = S.battery;
-    const meter = (k, v, hot) => `<div class="meter"><span>${k}</span><span class="pv num">${Math.round(v)}%</span><div class="bar"><i class="${hot ? 'hot' : ''}" style="width:${Math.max(0, Math.min(100, v))}%"></i></div></div>`;
-    el.innerHTML = `<h3>${esc(s ? 'PC · ' + s.host : 'PC')}${s ? `<span class="more" style="color:var(--muted)">bật ${s.uptimeH} giờ</span>` : ''}</h3>`
-      + '<div class="meters">' + (s ? meter('CPU', s.cpu, s.cpu > 85) + meter('RAM', s.mem, s.mem > 88) : '<div class="meter"><span>Đang đo…</span></div>')
-      + (bat ? meter(bat.charging ? 'Pin tablet ⚡' : 'Pin tablet', bat.level * 100, bat.level < 0.2 && !bat.charging) : '') + '</div>';
+    const rows = [];
+    if (s) rows.push(['CPU', s.cpu, s.cpu > 85], ['RAM', s.mem, s.mem > 88]);
+    if (bat) rows.push([bat.charging ? 'Pin tablet ⚡' : 'Pin tablet', bat.level * 100, bat.level < 0.2 && !bat.charging]);
+    const head = `<h3>${esc(s ? 'PC · ' + s.host : 'PC')}${s ? `<span class="more" style="color:var(--muted)">bật ${s.uptimeH} giờ</span>` : ''}</h3>`;
+    const shape = head + rows.map((r) => r[0]).join('|');
+    const pct = (v) => Math.max(0, Math.min(100, Math.round(v)));
+    if (el.__shape === shape) { // same card: update the figures in place, no rebuild
+      const ms = el.querySelectorAll('.meter');
+      rows.forEach(([, v, hot], i) => {
+        const m = ms[i]; if (!m) return;
+        const pv = m.querySelector('.pv'); const bar = m.querySelector('.bar i');
+        const txt = pct(v) + '%';
+        if (pv.textContent !== txt) pv.textContent = txt;
+        const w = pct(v) + '%';
+        if (bar.style.width !== w) bar.style.width = w;
+        if (bar.classList.contains('hot') !== !!hot) bar.classList.toggle('hot', !!hot);
+      });
+      return;
+    }
+    el.__shape = shape;
+    const meter = ([k, v, hot]) => `<div class="meter"><span>${k}</span><span class="pv num">${pct(v)}%</span><div class="bar"><i class="${hot ? 'hot' : ''}" style="width:${pct(v)}%"></i></div></div>`;
+    el.innerHTML = head + '<div class="meters">' + (rows.length ? rows.map(meter).join('') : '<div class="meter"><span>Đang đo…</span></div>') + '</div>';
   }
 
   // ------------------------------------------------------------ actions
@@ -478,10 +528,11 @@
       if (img && img.tagName === 'IMG' && img.dataset.fb) { const s = document.createElement('span'); s.className = 'letter'; s.textContent = img.dataset.fb; img.replaceWith(s); }
     }, true);
     let raf = 0;
-    $('#pages').addEventListener('scroll', () => {
+    const pagesEl = $('#pages');
+    pagesEl.addEventListener('scroll', () => {
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(() => {
-        const el = $('#pages');
+        const el = pagesEl;
         const i = Math.round(el.scrollLeft / Math.max(1, el.clientWidth));
         if (i !== S.page && S.cfg && i < S.cfg.pages.length) {
           S.page = i; store.set('deck.page', String(i));
@@ -863,6 +914,11 @@
     }).filter(Boolean);
   }
 
+  function liteNote() {
+    const mem = navigator.deviceMemory;
+    const why = liteGuess() ? (mem && mem <= 4 ? `máy này báo ${mem} GB RAM` : 'máy này thuộc dòng phổ thông') : 'máy này đủ mạnh';
+    return (LITE ? 'Đang bật: nút phẳng, không bóng đổ, không hiệu ứng lặp, chuyển trang tức thì.' : 'Đang tắt: đầy đủ hiệu ứng.') + (liteMode() === 'auto' ? ` Tự động vì ${why}.` : '');
+  }
   function openSettings() {
     const c = clone(S.cfg);
     const st = S.status || {};
@@ -881,6 +937,8 @@
           ${tgl('usage.claude', 'Claude Code', c.usage.claude !== false)}${tgl('usage.codex', 'Codex CLI', c.usage.codex !== false)}${tgl('usage.gemini', 'Gemini CLI', c.usage.gemini !== false)}</div></div>
         <div class="field"><label>Ngày đáng nhớ · mỗi dòng: Tên | âm 1/12 hoặc dương 20/11 | báo trước (ngày)</label><textarea class="inp" id="st-events" rows="6">${esc(eventsToText(c.events))}</textarea></div>
       </div><div>
+        <div class="field"><label>Chế độ nhẹ cho máy tính bảng yếu (lưu riêng trên máy này)</label><div class="chips" id="st-lite">${[['auto', 'Tự động'], ['on', 'Bật'], ['off', 'Tắt']].map(([k, l]) => `<button class="chip${liteMode() === k ? ' on' : ''}" data-lite="${k}">${l}</button>`).join('')}</div>
+          <p class="note" id="st-lite-note">${I.svg('info')}<span>${liteNote()}</span></p></div>
         <div class="field"><label>Máy tính bảng</label><div class="chips"><button class="chip" id="st-fs">${I.svg('maximize')}Toàn màn hình</button><button class="chip" id="st-install" style="display:none">${I.svg('download')}Cài lên màn hình chính</button><button class="chip" id="st-reload">${I.svg('refresh')}Tải lại</button></div></div>
         <div class="panel"><h4>Trạng thái</h4><div class="bars">
           <div class="row"><span class="n">PromptGate Deck</span><span></span><span class="v">${esc(st.version || '')}</span></div>
@@ -902,6 +960,13 @@
     });
     sh.body.addEventListener('change', (e) => { if (e.target.type === 'checkbox') e.target.dispatchEvent(new Event('input', { bubbles: true })); });
     $('#st-theme', sh.el).addEventListener('click', (e) => { const b = e.target.closest('[data-th]'); if (!b) return; c.theme = b.dataset.th; $$('#st-theme .chip', sh.el).forEach((x) => x.classList.toggle('on', x === b)); S.cfg.theme = c.theme; applyTheme(); });
+    $('#st-lite', sh.el).addEventListener('click', (e) => {
+      const b = e.target.closest('[data-lite]'); if (!b) return;
+      store.set('deck.lite', b.dataset.lite);
+      LITE = applyLite();
+      $$('#st-lite .chip', sh.el).forEach((x) => x.classList.toggle('on', x === b));
+      $('#st-lite-note span', sh.el).textContent = liteNote();
+    });
     $('#st-fs', sh.el).addEventListener('click', () => { const d = document.documentElement; (d.requestFullscreen ? d.requestFullscreen() : Promise.reject()).catch(() => toast('Trình duyệt không cho toàn màn hình', false)); });
     $('#st-reload', sh.el).addEventListener('click', () => location.reload());
     $('#st-speed', sh.el).addEventListener('click', async (e) => {
@@ -958,17 +1023,22 @@
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
     wake(); renderClock();
+    if (dirty) { dirty = false; renderAll(); }
     if (KEY && S.cfg && (!es || es.readyState === 2)) connect(); // 2 = closed for good
     measure();
   });
   if (navigator.getBattery) {
     navigator.getBattery().then((b) => {
-      const upd = () => { S.battery = { level: b.level, charging: b.charging }; renderSys(); };
+      const upd = () => { S.battery = { level: b.level, charging: b.charging }; draw(renderSys); };
       upd(); b.addEventListener('levelchange', upd); b.addEventListener('chargingchange', upd);
     }).catch(() => {});
   }
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('/sw.js').catch(() => {});
-  setInterval(() => { renderClock(); if (S.usage) renderUsage(); }, 20000);
+  // The clock changes once a minute, so it wakes just after each minute starts and not more often.
+  (function minuteTick() {
+    if (!document.hidden) { renderClock(); if (S.usage) renderUsage(); }
+    setTimeout(minuteTick, 60000 - (Date.now() % 60000) + 250);
+  })();
 
   wirePress();
   wake();

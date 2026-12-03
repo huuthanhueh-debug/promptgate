@@ -29,6 +29,13 @@
   - USB: plug and unplug are seen at once (`adb track-devices`); a lost port mapping is restored; a re-plug no longer stacks browser tabs (the open page reconnects, and Chrome reuses its tab).
   - HTTP keep-alive of 10 minutes, no Nagle delay, a 15 s keep-warm ping, 0.8 s reconnect, and `/api/*` routed past the service worker so an idle worker never delays a tap.
   - Settings shows cable round trip and the last tap's total and PC time, with a 20-ping "Đo độ nhạy" test.
+- Light on weak tablets (Galaxy Tab A7 Lite class):
+  - Lite mode, on by itself when the browser reports 4 GB of RAM or less: flat tiles, no shadows, no looping animations, instant page change on tab tap. Settings → "Chế độ nhẹ" sets Auto, On or Off per device.
+  - The tablet redraws a part only when its markup changed; the PC card updates its figures in place; nothing is drawn while the screen is off, and one redraw catches up on return.
+  - The clock wakes once a minute instead of every 20 s; the cable latency moved out of the status chip, which no longer redraws every 15 s.
+  - The server sends PC load only when a figure moves (3 points of CPU, 2 of RAM) or once a minute.
+  - Be Vietnam Pro is served by the PC (`deck/public/fonts`, SIL OFL 1.1) and kept by the service worker: the first screen no longer waits for Google Fonts, and the deck works on a tablet without internet.
+  - Cards, tiles and the strip are layout-contained, so a change inside one does not re-lay out the rest.
 
 ## 1.4.0 — 2026-11-26 — spelling and handoff
 - Spelling auto-fix for English and Vietnamese (`scripts/lib/spell.js`), shared by every edition through `cleanFiller()`: common typos, teen-code shorthand (`ko` → `không`), Vietnamese tone marks on the wrong vowel (`cuả` → `của`, `sưả` → `sửa`), Telex keys left unconverted (`YTooi` → `Tôi`), and `i`/`im` → `I`/`I'm` in English text only. Code spans, URLs, paths and file names are never touched.

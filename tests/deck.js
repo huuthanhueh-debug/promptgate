@@ -246,6 +246,23 @@ async function serverTests(home) {
     check('tablet page served', page.status === 200 && /PromptGate Deck/.test(page.buf.toString()));
     const icon = await req(port, 'GET', '/icon-192.png');
     check('generated icon served', icon.status === 200 && icon.headers['content-type'] === 'image/png');
+    // Light on a weak tablet: the first screen never waits for another site, fonts come from the PC.
+    const html = page.buf.toString();
+    check('tablet page loads nothing from other sites', !/(?:href|src)="https?:\/\//i.test(html), (html.match(/(?:href|src)="https?:[^"]+/gi) || []).join(' '));
+    const css = (await req(port, 'GET', '/app.css')).buf.toString();
+    const fonts = [...css.matchAll(/url\((\/fonts\/[^)]+\.woff2)\)/g)].map((m) => m[1]);
+    const swJs = (await req(port, 'GET', '/sw.js')).buf.toString();
+    let fontsOk = fonts.length >= 4;
+    for (const f of fonts) {
+      const r = await req(port, 'GET', f);
+      if (r.status !== 200 || r.headers['content-type'] !== 'font/woff2' || !/max-age=\d{6,}/.test(r.headers['cache-control'] || '')) fontsOk = false;
+      if (!swJs.includes(f.replace(/^\/fonts\/be-vietnam-pro-|\.woff2$/g, ''))) fontsOk = false;
+    }
+    check('fonts served from the PC, cached, and kept offline by the service worker', fontsOk, fonts);
+    check('font licence shipped with the fonts', (await req(port, 'GET', '/fonts/OFL.txt')).status === 200);
+    const appJs = (await req(port, 'GET', '/app.js')).buf.toString();
+    check('lite mode for weak tablets (auto, on, off)', /deviceMemory/.test(appJs) && /deck\.lite/.test(appJs) && /\.lite \.tile::before \{ display: none; \}/.test(css));
+    check('no looping animation in lite mode', /\.lite \.editing \.tile:not\(\.ghost\) \{ animation: none;/.test(css) && /\.lite \.conn\.bad \.dot \{ animation: none; \}/.test(css));
     const trav = await req(port, 'GET', '/..%2f..%2fserver.js');
     check('path traversal blocked', trav.status === 403 || trav.status === 404);
     const sse = await new Promise((resolve) => {

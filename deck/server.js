@@ -153,7 +153,7 @@ function score(text) {
 }
 
 // ------------------------------------------------------------------ http
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
 const ICONS = {};
 function iconPng(name) {
   if (!ICONS[name]) ICONS[name] = name === 'icon-512-maskable.png' ? png.icon(512, true) : png.icon(name === 'icon-512.png' ? 512 : 192, false);
@@ -266,7 +266,9 @@ function serveStatic(req, res, url) {
   if (!file.startsWith(PUBLIC + path.sep)) return send(res, 403, 'Forbidden', 'text/plain');
   fs.readFile(file, (err, data) => {
     if (err) return send(res, 404, 'Not found', 'text/plain');
-    send(res, 200, data, MIME[path.extname(file)] || 'application/octet-stream', { 'Cache-Control': 'no-cache' });
+    // fonts never change: the tablet keeps them for a month instead of asking again on every load
+    const cache = p.startsWith('fonts' + path.sep) || p.startsWith('fonts/') ? 'max-age=2592000' : 'no-cache';
+    send(res, 200, data, MIME[path.extname(file)] || 'application/octet-stream', { 'Cache-Control': cache });
   });
 }
 
@@ -306,7 +308,17 @@ function startLoops() {
 
   sysInfo();
   setTimeout(() => { sys = sysInfo(); broadcast('sys', sys); }, 1000);
-  setInterval(() => { sys = sysInfo(); if (clients.size) broadcast('sys', sys); }, 4000);
+  // PC load for the side card. Sent only when a number moves visibly (or once a minute), so an idle
+  // tablet is not woken every few seconds to redraw the same figures.
+  let sysSent = null; let sysSentAt = 0;
+  setInterval(() => {
+    sys = sysInfo();
+    if (!clients.size) return;
+    const p = sysSent;
+    if (p && Math.abs(p.cpu - sys.cpu) < 3 && Math.abs(p.mem - sys.mem) < 2 && p.uptimeH === sys.uptimeH && Date.now() - sysSentAt < 60000) return;
+    sysSent = sys; sysSentAt = Date.now();
+    broadcast('sys', sys);
+  }, 5000);
 
   setInterval(pollFg, 600);
 
