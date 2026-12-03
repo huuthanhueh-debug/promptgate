@@ -65,6 +65,27 @@ jobs:
           .venv\Scripts\python -m pip install -q pytest || exit /b 1
           .venv\Scripts\python -m pytest tests\test_signin.py -rs -k "windows" || exit /b 1
 
+      - name: Setup.cmd looks past an older Python that comes first on PATH
+        shell: pwsh
+        run: |
+          $fake = Join-Path $env:RUNNER_TEMP 'old-python-first'
+          New-Item -ItemType Directory -Force $fake | Out-Null
+          Set-Content -Path (Join-Path $fake 'python.cmd') -Encoding ascii -Value @(
+            '@echo off',
+            'echo %* | findstr /c:"sys.version_info" >nul && (echo old>"%~dp0asked.txt" & exit /b 1)',
+            'exit /b 0')
+          $dest = Join-Path $env:RUNNER_TEMP 'old-python-copy'
+          New-Item -ItemType Directory -Force $dest | Out-Null
+          Get-ChildItem -Force . | Where-Object { $_.Name -notin '.venv','.pytest_cache','__pycache__' } | Copy-Item -Recurse -Destination $dest
+          Push-Location $dest
+          $env:PATH = "$fake;$env:PATH"
+          cmd /c Setup.cmd
+          if ($LASTEXITCODE -ne 0) { throw "Setup.cmd failed with exit code $LASTEXITCODE" }
+          if (-not (Test-Path (Join-Path $fake 'asked.txt'))) { throw 'the stand-in old python was never consulted' }
+          & .venv\Scripts\python.exe -c "import sys; print(sys.version); raise SystemExit(0 if sys.version_info >= (3, 12) else 1)"
+          if ($LASTEXITCODE -ne 0) { throw 'the environment was built with an old python' }
+          Pop-Location
+
   e2e:
     name: phone to PC, end to end
     runs-on: ubuntu-latest

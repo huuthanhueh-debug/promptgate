@@ -176,6 +176,7 @@ Mở bằng Notepad, sửa, lưu, rồi chạy lại `Start.cmd`.
 | Hình đen hoặc đứng yên | Máy tính đang khóa màn hình hoặc đang ngủ |
 | Nhấp không ăn vào một cửa sổ | Cửa sổ đó chạy quyền quản trị (UAC). VoiceDesk không điều khiển được loại này |
 | Chữ có dấu bị sai | Đặt `"typing": "paste"` trong config.json |
+| `Setup.cmd` báo "Python tren may qua cu" | Cài Python 3.13 (`winget install Python.Python.3.13`), đóng cửa sổ, bấm đúp lại `Setup.cmd`. Nó tự tìm bản mới bằng lệnh `py` và trong PATH, không dừng ở bản cũ đứng trước. Nếu vẫn báo cũ: đăng xuất Windows, đăng nhập lại |
 | Báo "Không mở được cổng 8765" | VoiceDesk đang chạy sẵn ở một cửa sổ khác |
 
 ## 9. Giới hạn cần biết

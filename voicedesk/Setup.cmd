@@ -8,19 +8,21 @@ echo.
 echo   VoiceDesk - cai dat
 echo   ----------------------------------------------------------
 
-rem Tim Python that su (bo qua loi tat Microsoft Store khong chay duoc).
+rem Tim Python 3.12 tro len. Thu lan luot: lenh python, py -3.13, py -3.12, py -3,
+rem roi tung python.exe trong PATH. May co the co Python cu dung truoc trong PATH,
+rem nen khong dung lai o ban dau tien tim thay. Bo qua loi tat Microsoft Store.
 set "PY="
-python -c "import sys" >nul 2>nul
-if not errorlevel 1 set "PY=python"
-if not defined PY (
-    py -3 -c "import sys" >nul 2>nul
-    if not errorlevel 1 set "PY=py -3"
-)
-if not defined PY goto :nopython
+set "SEEN="
+call :try python
+call :try py -3.13
+call :try py -3.12
+call :try py -3
+for /f "delims=" %%P in ('where python 2^>nul') do call :try "%%P"
+if defined PY goto :havepython
+if defined SEEN goto :oldpython
+goto :nopython
 
-%PY% -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 12) else 1)"
-if errorlevel 1 goto :oldpython
-
+:havepython
 if not exist ".venv\Scripts\python.exe" (
     echo   Tao moi truong rieng trong thu muc .venv ...
     %PY% -m venv .venv
@@ -60,6 +62,8 @@ goto :end
 echo.
 echo   Python tren may qua cu. Can ban 3.12 tro len (khuyen dung 3.13):
 echo     winget install Python.Python.3.13
+echo   Cai xong, dong cua so nay roi bam dup lai Setup.cmd.
+echo   Neu van bao nhu cu: dang xuat Windows, dang nhap lai, roi chay lai Setup.cmd
 set "FAILED=1"
 goto :end
 
@@ -71,4 +75,14 @@ set "FAILED=1"
 :end
 if not defined CI pause
 if defined FAILED exit /b 1
+exit /b 0
+
+:try
+if defined PY exit /b 0
+echo %*| findstr /i /c:"WindowsApps" >nul && exit /b 0
+call %* -c "import sys" >nul 2>nul
+if errorlevel 1 exit /b 0
+set "SEEN=1"
+call %* -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 12) else 1)" >nul 2>nul
+if not errorlevel 1 set "PY=%*"
 exit /b 0
