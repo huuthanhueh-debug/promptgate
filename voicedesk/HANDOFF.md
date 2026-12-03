@@ -47,7 +47,7 @@ Máy Windows của GitHub không có Unikey và dùng tỉ lệ màn hình 100%,
 |---|---|---|
 | 1 | Mã nguồn nằm ở đâu lâu dài | Tạm đặt trong thư mục `voicedesk/` trên một nhánh của kho PromptGate (kho công khai). Nên chuyển sang kho riêng, để riêng tư |
 | 2 | Có cần tự khởi động cùng Windows | Chưa làm, vì yêu cầu là không chạy ẩn. Có thể thêm lối tắt Start.cmd vào thư mục Startup |
-| 3 | Màn hình khóa | Không xử lý được nếu không cài thành dịch vụ hệ thống. Cần quyết định có chấp nhận tắt tự khóa trên máy tính hay không |
+| 3 | Màn hình khóa | **Đã chốt 03/12/2026:** chấp nhận giới hạn này, không làm bản dịch vụ hệ thống. Vẫn cần để máy không ngủ khi muốn điều khiển từ xa |
 | 4 | Model AI mặc định | `claude-opus-5-5`. Có thể đổi sang model rẻ hơn sau khi đo chi phí thật |
 
 ## 5. Chạy lại kiểm tra
