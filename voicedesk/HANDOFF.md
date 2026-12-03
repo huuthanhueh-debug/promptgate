@@ -26,7 +26,12 @@ Cập nhật: 03/12/2026. Phiên bản 0.1.0. Mục tiêu và đặc tả: `GOAL
 3. Tailscale Serve thật: cú pháp `tailscale serve --bg 8765` lấy từ tài liệu, chưa chạy với Tailscale thật. Có thể cần bật HTTPS cho mạng và chạy quyền quản trị lần đầu.
 4. Điện thoại gập thật: kích thước ba bố cục dùng số gần đúng (412x915, 768x840, 915x412). Nhận giọng nói tiếng Việt của Chrome chưa thử thật.
 
-Kết quả Windows trên GitHub Actions: xem pull request của nhánh này.
+**Đã chạy và đạt trên GitHub Actions (03/12/2026):**
+- Windows (Python 3.12 và 3.13): Setup.cmd và Start.cmd chạy được; 112 test đạt, 1 bỏ qua (bài dùng lệnh `tailscale` giả lập chỉ chạy trên Linux). Có bài gõ tiếng Việt có dấu vào một cửa sổ thật bằng SendInput và bài chụp màn hình, di chuột thật.
+- Linux (Python 3.12 và 3.13): 113 test đạt.
+- Kiểm tra đầu-cuối điện thoại tới máy tính: 29/29.
+
+Máy Windows của GitHub không có Unikey và dùng tỉ lệ màn hình 100%, nên mục 2 ở danh sách "chưa kiểm chứng" vẫn còn nguyên.
 
 ## 3. Việc tiếp theo (theo thứ tự)
 
