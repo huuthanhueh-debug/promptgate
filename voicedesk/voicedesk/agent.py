@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import os
 from typing import Awaitable, Callable
 
 import anthropic
@@ -112,6 +113,8 @@ class Agent:
         self._emit = emit           # progress events for the phone
         self._confirm = confirm     # asks the user; True when approved
         self._client = client
+        self._given = client is not None
+        self._key: str | None = None
         self._settle = settle       # seconds to let the UI react before the next screenshot
         self._fallbacks = bool(cfg.fallbacks)
         self._scale = 1.0
@@ -121,8 +124,12 @@ class Agent:
     # ---- API ---------------------------------------------------------------------------------
 
     def _api(self):
-        if self._client is None:
-            self._client = anthropic.AsyncAnthropic()
+        if self._given:
+            return self._client
+        # A key entered or replaced while VoiceDesk is running must not need a restart.
+        key = os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN")
+        if self._client is None or key != self._key:
+            self._client, self._key = anthropic.AsyncAnthropic(), key
         return self._client
 
     async def _create(self, messages: list) -> object:
@@ -150,7 +157,7 @@ class Agent:
         try:
             return await self._create(messages)
         except anthropic.AuthenticationError:
-            raise AgentError("Khóa API Claude không hợp lệ. Kiểm tra ANTHROPIC_API_KEY trên máy tính.") from None
+            raise AgentError("Claude không nhận khóa API đang lưu. Trên máy tính, chạy ApiKey.cmd để nhập lại khóa.") from None
         except anthropic.PermissionDeniedError:
             raise AgentError("Khóa API không có quyền dùng model này.") from None
         except anthropic.NotFoundError:

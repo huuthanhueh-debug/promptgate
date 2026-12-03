@@ -9,6 +9,7 @@ from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
 APP = "VoiceDesk"
+KEY_FILE = "api_key.txt"
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 
 
@@ -99,16 +100,31 @@ def new_token(cfg: Config) -> str:
     return cfg.token
 
 
+def key_path() -> Path:
+    return home() / KEY_FILE
+
+
+_file_key = ""      # the key this process took from api_key.txt, so a changed file can replace it
+
+
 def ai_ready() -> bool:
-    """True when a Claude API credential is available. Loads api_key.txt into the environment once."""
-    if os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"):
+    """True when a Claude API credential is available.
+
+    A key the user put in the environment wins. Otherwise api_key.txt is read every time, so a key
+    entered, replaced or removed while VoiceDesk is running takes effect at the next command.
+    """
+    global _file_key
+    env = os.environ.get("ANTHROPIC_API_KEY", "")
+    if os.environ.get("ANTHROPIC_AUTH_TOKEN") or (env and env != _file_key):
         return True
-    f = home() / "api_key.txt"
     try:
-        key = f.read_text(encoding="utf-8-sig").strip()
-    except OSError:
-        return False
+        key = key_path().read_text(encoding="utf-8-sig").strip()
+    except (OSError, ValueError):
+        key = ""
     if key:
-        os.environ["ANTHROPIC_API_KEY"] = key
+        os.environ["ANTHROPIC_API_KEY"] = _file_key = key
         return True
+    if _file_key:
+        os.environ.pop("ANTHROPIC_API_KEY", None)
+        _file_key = ""
     return False

@@ -12,8 +12,9 @@ from conftest import needs_display
 from fakes import FakeClaude, FakeInputs, FakeScreen, custom, done, reply, tool
 
 from voicedesk import __version__
+from voicedesk.auth import Gate
 from voicedesk.config import Config
-from voicedesk.server import FRAME, make_app
+from voicedesk.server import FRAME, HUB, make_app
 
 TOKEN = "s" * 43
 
@@ -52,13 +53,13 @@ class Phone:
         return [m["text"] for m in self.got("log", who=who)]
 
 
-def serve(scenario, *, claude=None, inputs=None, screen=None, **cfg):
+def serve(scenario, *, claude=None, inputs=None, screen=None, ai_poll=3.0, **cfg):
     """Run `scenario(client, inputs, paired)` against a live server on a free local port."""
     async def main():
         the_inputs = inputs or FakeInputs()
         paired: list[int] = []
         app = make_app(Config(token=TOKEN, **cfg), inputs=the_inputs, screen=screen or FakeScreen(), agent_client=claude,
-                       on_paired=lambda: paired.append(1), log=lambda *_: None)
+                       on_paired=lambda: paired.append(1), log=lambda *_: None, ai_poll=ai_poll)
         async with TestClient(TestServer(app)) as client:
             return await scenario(client, the_inputs, paired)
     return asyncio.run(main())
@@ -101,6 +102,19 @@ def test_wrong_token_gets_nothing_and_five_misses_lock_the_door():
         locked = await join(client)                                    # the right token, too late
         assert locked.got("auth", ok=False)[0]["wait"] > 0 and not locked.got("hello")
         assert not paired and not inputs.calls
+    serve(scenario)
+
+
+def test_a_paired_phone_is_told_to_wait_during_a_lockout_and_gets_back_in_after_it():
+    async def scenario(client, _inputs, paired):
+        client.app[HUB].gate = Gate(TOKEN, base_lock=0.4)
+        for _ in range(5):
+            await join(client, "wrong" * 9)
+        waiting = await join(client)
+        # Rounded up: with a fraction of a second left the phone must still hear "wait", never "wrong code".
+        assert waiting.got("auth", ok=False)[0]["wait"] == 1 and not paired
+        await asyncio.sleep(0.45)
+        assert (await join(client)).got("hello") and paired
     serve(scenario)
 
 
@@ -211,6 +225,29 @@ def test_ai_command_without_a_key_explains_what_to_do():
         assert "khóa Claude API" in (await phone.lines("err"))[0]
         assert not inputs.calls
     serve(scenario)
+
+
+def test_a_key_entered_while_running_is_announced_and_then_used(private_home):
+    claude = FakeClaude([done("Đã trả lời thư.")])
+
+    async def scenario(client, _inputs, _):
+        phone = await join(client)
+        assert phone.got("hello")[0]["ai"] is False
+        await phone.send(t="cmd", text="trả lời thư mới nhất giúp tôi")
+        assert "ApiKey.cmd" in (await phone.lines("err"))[0]
+
+        private_home.mkdir(parents=True, exist_ok=True)
+        (private_home / "api_key.txt").write_text("sk-ant-entered-later-000000\n", encoding="utf-8")
+        await phone.pump(lambda p: p.got("ai", on=True))
+        assert any("đã có khóa Claude API" in t for t in await phone.lines("pc"))
+
+        await phone.send(t="cmd", text="trả lời thư mới nhất giúp tôi")
+        await phone.pump(lambda p: p.got("state", busy=False))
+        assert "Đã trả lời thư." in await phone.lines("pc", 2)
+
+        (private_home / "api_key.txt").unlink()
+        await phone.pump(lambda p: p.got("ai", on=False))
+    serve(scenario, claude=claude, ai_poll=0.05)
 
 
 def test_ai_command_with_confirmation_from_the_phone(monkeypatch):

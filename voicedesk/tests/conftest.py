@@ -19,4 +19,6 @@ def private_home(tmp_path, monkeypatch):
     monkeypatch.setenv("VOICEDESK_HOME", str(tmp_path / "home"))
     monkeypatch.setenv("ANTHROPIC_API_KEY", "")
     monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "")
+    from voicedesk import config
+    monkeypatch.setattr(config, "_file_key", "")
     return tmp_path / "home"

@@ -79,16 +79,19 @@ async function main() {
       .then(async () => (await pcLog()).slice(from).filter((e) => e.type === type).pop());
 
     // ---- the host ---------------------------------------------------------------------------------
-    host = spawn(PY, [path.join(HERE, 'host.py')], {
-      env: { ...process.env, VOICEDESK_HOME: home, VD_E2E_PORT: String(PORT), VD_E2E_TARGETS: JSON.stringify(at), PYTHONUNBUFFERED: '1' },
-      stdio: ['ignore', 'pipe', 'inherit'],
-    });
-    const token = await new Promise((resolve, reject) => {
+    const startHost = (extra = {}) => new Promise((resolve, reject) => {
+      const proc = spawn(PY, [path.join(HERE, 'host.py')], {
+        env: { ...process.env, VOICEDESK_HOME: home, VD_E2E_PORT: String(PORT), VD_E2E_TARGETS: JSON.stringify(at), PYTHONUNBUFFERED: '1', ...extra },
+        stdio: ['ignore', 'pipe', 'inherit'],
+      });
       let buf = '';
-      host.stdout.on('data', (d) => { buf += d; const m = /READY \d+ (\S+)/.exec(buf); if (m) resolve(m[1]); });
-      host.on('exit', (code) => reject(new Error(`host exited early with code ${code}`)));
+      proc.stdout.on('data', (d) => { buf += d; const m = /READY \d+ (\S+)/.exec(buf); if (m) resolve({ proc, token: m[1] }); });
+      proc.on('exit', (code) => reject(new Error(`host exited early with code ${code}`)));
       setTimeout(() => reject(new Error('host did not start within 30 s')), 30000);
     });
+    const stopHost = (proc) => new Promise((resolve) => { proc.once('exit', resolve); proc.kill('SIGINT'); });
+    let token;
+    ({ proc: host, token } = await startHost());
 
     // ---- the phone --------------------------------------------------------------------------------
     browser = await chromium.launch();
@@ -296,13 +299,77 @@ async function main() {
     check('Chưa ghép nối thì chỉ thấy màn hình hướng dẫn', (await fresh.evaluate(() => document.getElementById('app').dataset.state)) === 'pair');
     await fresh.screenshot({ path: path.join(OUT, '06-chua-ghep-noi.png') });
 
-    // ---- 9. what was left on disk -----------------------------------------------------------------
+    // ---- 9. staying signed in ---------------------------------------------------------------------
+    const stateOf = (pg) => pg.evaluate(() => document.getElementById('app').dataset.state);
+    const waitState = (pg, want, ms) => pg.waitForFunction((w) => document.getElementById('app').dataset.state === w, want, { timeout: ms }).catch(() => {});
+    const statusOf = (pg) => pg.evaluate(() => document.getElementById('status').textContent);
+
+    // The PC goes away (shut down, restarted) and comes back. Nobody touches the phone meanwhile.
+    await stopHost(host);
+    await waitState(page, 'offline', 15000);
+    check('Máy tính tắt: điện thoại báo chưa thấy máy, không xóa ghép nối', (await stateOf(page)) === 'offline'
+      && (await page.evaluate(() => (localStorage.getItem('vd.token') || '').length)) >= 32);
+    await page.screenshot({ path: path.join(OUT, '07-may-tinh-tat.png') });
+
+    const FAKE_KEY = 'sk-ant-e2e-not-a-real-key-000000000000';
+    let again;
+    ({ proc: host, token: again } = await startHost({ VD_E2E_NO_KEY: '1', VD_E2E_LOCK: '4', ANTHROPIC_API_KEY: '', ANTHROPIC_AUTH_TOKEN: '' }));
+    check('Máy tính bật lại vẫn giữ nguyên mã ghép nối', again === token);
+    await live(page).catch(() => {});
+    check('Máy tính bật lại: điện thoại tự kết nối, không phải quét mã lần nữa', (await stateOf(page)) === 'live');
+
+    // The Claude key is entered later, while everything is already running.
+    check('Chưa có khóa API: điện thoại ghi rõ “chưa bật AI”', (await statusOf(page)).includes('chưa bật AI'), `“${await statusOf(page)}”`);
+    await say('soạn thư báo cáo doanh thu tuần gửi kế toán');
+    await waitLine('ApiKey.cmd').catch(() => {});
+    check('Chưa có khóa API: lệnh nhiều bước chỉ cách nhập khóa', (await lastLine()).includes('ApiKey.cmd'), `“${await lastLine()}”`);
+    fs.writeFileSync(path.join(home, 'api_key.txt'), `${FAKE_KEY}\n`);
+    await waitLine('đã có khóa Claude API').catch(() => {});
+    check('Nhập khóa sau: điện thoại nhận biết ngay, không khởi động lại gì', !(await statusOf(page)).includes('chưa bật AI')
+      && (await lastLine()).includes('đã có khóa Claude API'), `“${await statusOf(page)}”`);
+    await say('soạn thư báo cáo doanh thu tuần gửi kế toán');
+    await page.waitForSelector('#confirm:not([hidden])', { timeout: 20000 }).catch(() => {});
+    check('Nhập khóa sau: lệnh nhiều bước chạy được', await page.locator('#confirm').isVisible());
+    await page.locator('#confirm-no').tap();
+    await waitLine('Đã hủy').catch(() => {});
+
+    // The app is closed and opened again: no code in the address this time.
+    const reopened = await page.context().newPage();
+    await reopened.goto(BASE);
+    await live(reopened).catch(() => {});
+    check('Mở lại ứng dụng: vào thẳng, không hỏi mã', (await stateOf(reopened)) === 'live');
+    await reopened.close();
+
+    // Someone guesses wrong five times and the PC shuts the door for a while. The paired phone waits it out.
+    const guesses = await stranger.evaluate(async () => {
+      let refused = 0;
+      for (let i = 0; i < 5; i++) {
+        await new Promise((done) => {
+          const ws = new WebSocket(`ws://${location.host}/ws`);
+          ws.onopen = () => ws.send(JSON.stringify({ t: 'auth', token: 'y'.repeat(43) }));
+          ws.onmessage = (e) => { if (JSON.parse(e.data).ok === false) refused++; };
+          ws.onclose = done;
+        });
+      }
+      return refused;
+    });
+    await page.reload();
+    await waitState(page, 'locked', 8000);
+    const lockedText = await page.evaluate(() => document.getElementById('veil-text').textContent);
+    check('Cửa tạm khóa sau 5 lần sai mã: điện thoại đã ghép chờ, không bị đẩy ra', guesses === 5 && (await stateOf(page)) === 'locked'
+      && /Tự thử lại sau \d+ giây/.test(lockedText), `${guesses} lần bị từ chối; “${lockedText}”`);
+    await page.screenshot({ path: path.join(OUT, '08-tam-khoa.png') });
+    await live(page).catch(() => {});
+    check('Hết khóa: điện thoại tự vào lại bằng ghép nối cũ', (await stateOf(page)) === 'live');
+
+    // ---- 10. what was left on disk ----------------------------------------------------------------
     const files = fs.readdirSync(home);
     const audit = fs.readFileSync(path.join(home, 'audit.jsonl'), 'utf8');
     check('Không lưu ảnh màn hình ra đĩa', files.every((x) => !/\.(png|jpe?g|bmp|webp)$/i.test(x)), `thư mục dữ liệu: ${files.join(', ')}`);
     check('Nhật ký ghi lệnh, bước AI và câu trả lời xác nhận', ['"command"', '"agent_step"', '"confirm_answer"', '"agent_stopped"'].every((k) => audit.includes(k)),
       `${audit.trim().split('\n').length} dòng`);
     check('Chữ gõ từ bàn phím ảo không nằm trong nhật ký', !audit.includes('Báo cáo tuần 48'));
+    check('Khóa API không nằm trong nhật ký', !audit.includes(FAKE_KEY) && audit.includes('"ai_key"'));
   } catch (e) {
     // Show what the phone was saying when things went wrong, then fail.
     for (const ctx of browser ? browser.contexts() : []) {

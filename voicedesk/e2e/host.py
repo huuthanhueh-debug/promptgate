@@ -18,7 +18,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from aiohttp import web  # noqa: E402
 
 from voicedesk import config  # noqa: E402
-from voicedesk.server import make_app  # noqa: E402
+from voicedesk.auth import Gate  # noqa: E402
+from voicedesk.server import HUB, make_app  # noqa: E402
 
 TARGETS = json.loads(os.environ["VD_E2E_TARGETS"])      # element name -> [x, y] in screen pixels
 
@@ -82,10 +83,14 @@ class ScriptedClaude:
 
 
 async def main() -> None:
-    os.environ.setdefault("ANTHROPIC_API_KEY", "not-a-real-key")      # only so the host reports AI as available
+    if not os.environ.get("VD_E2E_NO_KEY"):                            # "no key yet" is its own scenario
+        os.environ.setdefault("ANTHROPIC_API_KEY", "not-a-real-key")  # only so the host reports AI as available
     cfg = config.load()
     cfg.port = int(os.environ.get("VD_E2E_PORT", "8791"))
-    runner = web.AppRunner(make_app(cfg, agent_client=ScriptedClaude(), log=lambda *_: None), access_log=None)
+    app = make_app(cfg, agent_client=ScriptedClaude(), log=lambda *_: None, ai_poll=0.5)
+    if os.environ.get("VD_E2E_LOCK"):                                  # a lockout short enough to sit through
+        app[HUB].gate = Gate(cfg.token, base_lock=float(os.environ["VD_E2E_LOCK"]))
+    runner = web.AppRunner(app, access_log=None)
     await runner.setup()
     await web.TCPSite(runner, "127.0.0.1", cfg.port).start()
     print(f"READY {cfg.port} {cfg.token}", flush=True)

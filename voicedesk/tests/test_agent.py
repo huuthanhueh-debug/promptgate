@@ -167,7 +167,7 @@ def test_falls_back_to_the_plain_route_when_fallbacks_are_not_accepted():
 
 
 @pytest.mark.parametrize("error, says", [
-    (api_error(anthropic.AuthenticationError, 401, "invalid x-api-key"), "Khóa API Claude không hợp lệ"),
+    (api_error(anthropic.AuthenticationError, 401, "invalid x-api-key"), "chạy ApiKey.cmd"),
     (api_error(anthropic.RateLimitError, 429, "slow down"), "giới hạn tốc độ"),
     (api_error(anthropic.NotFoundError, 404, "model"), "Không tìm thấy model"),
     (api_error(anthropic.InternalServerError, 500, "boom"), "báo lỗi 500"),

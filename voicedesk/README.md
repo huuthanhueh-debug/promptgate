@@ -28,12 +28,12 @@ Lệnh đơn giản chạy ngay trên máy tính, không tốn phí và không g
 | Python 3.12 trở lên | Khuyên dùng 3.13. Setup.cmd sẽ chỉ cách cài nếu chưa có |
 | Tailscale (miễn phí cho cá nhân) | Cài trên cả máy tính và điện thoại, đăng nhập cùng một tài khoản |
 | Điện thoại Android có Chrome | Nhận giọng nói cần Chrome. Samsung Internet chưa hỗ trợ |
-| Khóa Claude API | Chỉ cần nếu muốn dùng lệnh nhiều bước |
+| Khóa Claude API | Chỉ cần nếu muốn dùng lệnh nhiều bước. **Nhập sau lúc nào cũng được** (mục 5) |
 
 ## 3. Cài đặt lần đầu (khoảng 10 phút)
 
 1. **Chép thư mục `voicedesk`** này vào máy tính, ví dụ `D:\VoiceDesk`.
-2. **Bấm đúp `Setup.cmd`.** Cửa sổ đen hiện ra, tải thư viện khoảng một phút, rồi báo "Xong". Nếu báo chưa có Python, làm theo hướng dẫn trên màn hình rồi chạy lại.
+2. **Bấm đúp `Setup.cmd`.** Cửa sổ đen hiện ra, tải thư viện khoảng một phút. Cuối bước này cửa sổ hỏi có muốn VoiceDesk **tự chạy mỗi khi đăng nhập Windows** không: nhấn Enter để bật (đổi lại sau bằng `Autostart.cmd`). Nếu báo chưa có Python, làm theo hướng dẫn trên màn hình rồi chạy lại.
 3. **Cài Tailscale** trên máy tính (tailscale.com/download) và trên điện thoại (CH Play, tìm "Tailscale"). Đăng nhập cùng một tài khoản ở cả hai nơi. Tailscale tạo một mạng riêng giữa các thiết bị của bạn, nhờ đó điện thoại ở ngoài vẫn thấy máy tính mà không phải mở cổng ra Internet.
 4. **Bấm đúp `Start.cmd`.** Lần đầu, trình duyệt trên máy tính mở một trang có **mã QR**.
 5. **Quét mã QR bằng camera điện thoại**, mở link bằng **Chrome**. Điện thoại vào thẳng màn hình máy tính.
@@ -44,7 +44,26 @@ Nếu ở bước 4 Tailscale báo cần bật HTTPS: xem mục [Gỡ lỗi](#8-
 
 ## 4. Dùng hằng ngày
 
-Trên máy tính: bấm đúp `Start.cmd` và **giữ cửa sổ đó mở**. Đóng cửa sổ (hoặc nhấn Ctrl+C) là tắt hẳn, điện thoại không điều khiển được nữa. VoiceDesk không chạy ẩn.
+Trên máy tính: bấm đúp `Start.cmd` và **giữ cửa sổ đó mở**. Đóng cửa sổ (hoặc nhấn Ctrl+C) là tắt hẳn, điện thoại không điều khiển được nữa. VoiceDesk không chạy ẩn: nếu đã bật tự khởi động, mỗi lần đăng nhập Windows nó tự mở trong một cửa sổ thu nhỏ trên thanh tác vụ.
+
+### Lưu đăng nhập: ghép một lần, nhập khóa một lần
+
+Tắt máy tính, khởi động lại, đóng app trên điện thoại hay mất mạng đều **không làm mất đăng nhập**. Khi máy tính bật lại, điện thoại tự kết nối, không phải quét mã lần nữa.
+
+| Thứ được lưu | Lưu ở đâu | Chỉ mất khi |
+|---|---|---|
+| Ghép nối điện thoại | Trong Chrome trên điện thoại, và `config.json` trên máy tính | Bấm **Quên thiết bị này** trong Cài đặt của app, xóa dữ liệu Chrome, hoặc chạy `Start.cmd --new-token` |
+| Khóa Claude API | `%APPDATA%\VoiceDesk\api_key.txt` trên máy tính | Tự xóa tệp đó, hoặc nhập khóa khác bằng `ApiKey.cmd` |
+| Tự khởi động cùng Windows | Một tệp nhỏ `VoiceDesk.cmd` trong thư mục Startup của bạn | Chạy `Autostart.cmd` để tắt |
+
+Để máy tính bật lên là dùng được ngay mà không cần ai ngồi trước máy, làm một lần bốn việc sau:
+
+1. **Tự khởi động VoiceDesk:** bấm đúp `Autostart.cmd` (bấm lần nữa là tắt). Nếu đã chọn bật ở bước Setup thì bỏ qua.
+2. **Tailscale trên máy tính không tự đăng xuất:** vào trang quản trị Tailscale (login.tailscale.com), mục Machines, mở menu của máy tính và chọn **Disable key expiry**. Mặc định Tailscale bắt đăng nhập lại sau 180 ngày.
+3. **Tailscale trên điện thoại luôn bật:** vào Cài đặt Android, mục VPN, chọn Tailscale và bật **VPN luôn bật** (Always-on VPN). Cũng nên chọn Disable key expiry cho điện thoại như ở việc 2.
+4. **Windows:** tắt chế độ ngủ khi cắm điện. Sau khi khởi động lại, Windows dừng ở màn hình đăng nhập cho tới khi có người đăng nhập; VoiceDesk chỉ chạy sau bước đó (xem Giới hạn).
+
+Ghép nối lưu theo từng trình duyệt: đã quét mã bằng Chrome thì luôn mở bằng Chrome (hoặc biểu tượng VoiceDesk đã cài từ Chrome).
 
 ### Thao tác chạm
 
@@ -86,10 +105,14 @@ Lưu ý: lớp xác nhận này dựa vào việc AI nhận ra hành động r�
 
 ## 5. Bật AI (lệnh nhiều bước)
 
+Phần này làm lúc nào cũng được, kể cả khi VoiceDesk đang chạy. Chưa có khóa thì mọi thứ khác vẫn dùng bình thường.
+
 1. Tạo khóa API tại Claude Console (platform.claude.com), mục API Keys. Cần nạp tiền trước vào tài khoản API; khoản này tách riêng với gói Claude Pro hay Max.
-2. Trên máy tính, mở thư mục `%APPDATA%\VoiceDesk` (dán dòng đó vào thanh địa chỉ của File Explorer).
-3. Tạo tệp `api_key.txt`, dán khóa vào, lưu lại.
-4. Tắt rồi chạy lại `Start.cmd`. Dòng "AI" trong cửa sổ sẽ chuyển sang trạng thái bật.
+2. Bấm nút sao chép khóa trong Claude Console.
+3. Trên máy tính, bấm đúp **`ApiKey.cmd`**. Chương trình thấy khóa vừa sao chép và hỏi có dùng không: nhấn Enter. (Nếu không thấy, dán khóa vào rồi nhấn Enter; chữ không hiện ra khi dán, đó là để giữ kín.)
+4. Chương trình hỏi Claude xem khóa có dùng được không, rồi lưu lại. Khóa sai thì không lưu và cho nhập lại.
+
+**Chỉ nhập một lần.** Khóa nằm trong `%APPDATA%\VoiceDesk\api_key.txt` và được dùng lại sau mỗi lần tắt mở máy. VoiceDesk đang chạy tự nhận khóa sau vài giây, không cần khởi động lại; trên điện thoại, dòng trạng thái hết chữ "chưa bật AI". Muốn đổi khóa: chạy lại `ApiKey.cmd`. Muốn gỡ khóa: xóa tệp `api_key.txt`.
 
 Cũng có thể dùng biến môi trường `ANTHROPIC_API_KEY` thay cho tệp. Không dán khóa vào chat, email hay ảnh chụp màn hình.
 
@@ -113,6 +136,8 @@ Mỗi bước AI gửi một ảnh màn hình và nhận lại vài hành độn
 | Ảnh màn hình | Không lưu ra đĩa. Khi dùng lệnh AI, ảnh màn hình được gửi tới Claude API của Anthropic để xử lý |
 | Giọng nói | Chrome chuyển giọng nói thành chữ bằng dịch vụ nhận dạng của Google |
 | Nhật ký | `%APPDATA%\VoiceDesk\audit.jsonl` ghi lệnh, bước AI, câu trả lời xác nhận. Chữ gõ từ bàn phím ảo chỉ ghi số ký tự, không ghi nội dung |
+| Khóa Claude API | Lưu dạng văn bản thường trong thư mục dữ liệu riêng của tài khoản Windows của bạn, không mã hóa. Ai đăng nhập được vào tài khoản Windows đó là đọc được. Khóa không bao giờ gửi sang điện thoại và không ghi vào nhật ký. Đặt hạn mức chi tiêu trong Claude Console |
+| Tự khởi động | Chỉ bật khi bạn chọn. Là một tệp `.cmd` đọc được trong thư mục Startup của riêng bạn, mở cửa sổ nhìn thấy được; không cài dịch vụ, không cần quyền quản trị |
 | Mất điện thoại | Chạy `Start.cmd --new-token` để đổi mã, mọi điện thoại phải ghép lại. Nên gỡ thiết bị khỏi Tailscale luôn |
 | Ghép thêm điện thoại | `Start.cmd --pair` |
 
@@ -140,7 +165,11 @@ Mở bằng Notepad, sửa, lưu, rồi chạy lại `Start.cmd`.
 | Hiện tượng | Cách xử lý |
 |---|---|
 | Điện thoại báo "Đang tìm máy tính" mãi | Kiểm tra máy tính đang bật và cửa sổ Start.cmd còn mở; Tailscale đang bật ở cả hai máy |
-| Start.cmd ghi "Từ điện thoại: chưa có" | Tailscale chưa cài hoặc chưa đăng nhập trên máy tính |
+| Start.cmd ghi "Từ điện thoại: chưa có" | Tailscale chưa cài hoặc chưa đăng nhập trên máy tính. Nếu máy vừa bật, Tailscale cần vài giây: VoiceDesk tự thử lại và in dòng "Tailscale đã sẵn sàng" |
+| Sau khi khởi động lại máy tính, điện thoại không thấy máy | Windows đã đăng nhập chưa; cửa sổ VoiceDesk có trên thanh tác vụ không (nếu không: chạy `Autostart.cmd status`); Tailscale trên máy tính còn đăng nhập không |
+| Điện thoại báo "Máy tính tạm khóa cửa" | Có ai đó nhập sai mã 5 lần. Không cần làm gì: điện thoại đã ghép tự vào lại khi hết thời gian khóa |
+| Điện thoại báo "Mã ghép nối không đúng" | Mã trên máy tính đã bị đổi (`--new-token`). Chạy `Start.cmd --pair` và quét mã QR mới |
+| Điện thoại báo "Claude không nhận khóa API đang lưu" | Chạy `ApiKey.cmd` trên máy tính để nhập lại khóa |
 | Tailscale báo cần bật HTTPS | Lệnh in ra một đường link: mở link, bật HTTPS cho mạng của bạn, rồi chạy lại Start.cmd |
 | Tailscale Serve báo thiếu quyền | Mở Command Prompt bằng "Run as administrator", chạy `tailscale serve --bg 8765` một lần |
 | Bấm micro không có gì xảy ra | Mở bằng Chrome (không phải Samsung Internet), đã cho phép micro, và địa chỉ bắt đầu bằng `https://` |
@@ -152,7 +181,7 @@ Mở bằng Notepad, sửa, lưu, rồi chạy lại `Start.cmd`.
 ## 9. Giới hạn cần biết
 
 - **Màn hình khóa:** VoiceDesk là chương trình thường, không phải dịch vụ hệ thống, nên không nhìn thấy và không gõ được vào màn hình khóa, màn hình đăng nhập hay hộp thoại UAC. Nếu Windows tự khóa sau vài phút, hãy tắt tự khóa và tắt chế độ ngủ khi cần điều khiển từ xa. Lệnh "khóa máy" sẽ khóa thật và không mở lại từ xa được.
-- **Phải có người bật trước:** máy tính phải đang bật và Start.cmd đang chạy. Chưa có tính năng đánh thức máy từ xa.
+- **Phải bật máy và đăng nhập Windows trước:** VoiceDesk tự chạy sau khi đăng nhập (nếu đã bật tự khởi động), nhưng không tự bật máy và không qua được màn hình đăng nhập. Chưa có tính năng đánh thức máy từ xa. Windows có thể đặt tự đăng nhập khi bật máy (`netplwiz`); cách đó bỏ lớp mật khẩu lúc mở máy, nên chỉ dùng khi máy đặt ở nơi không ai khác chạm tới được.
 - **Chưa có:** truyền âm thanh, chuyển tệp, đồng bộ clipboard, xem nhiều màn hình cùng lúc.
 - **AI có thể nhấp nhầm.** Hãy nhìn màn hình khi AI làm việc và dùng nút Dừng khi cần.
 
@@ -160,8 +189,10 @@ Mở bằng Notepad, sửa, lưu, rồi chạy lại `Start.cmd`.
 
 | Phần | Trạng thái |
 |---|---|
-| Ghép nối, truyền hình, chạm, gõ tiếng Việt, lệnh nói chạy ngay, hộp xác nhận, nút Dừng, ba bố cục màn hình | Đã chạy tự động: trình duyệt giả lập điện thoại cảm ứng điều khiển một màn hình máy tính thử nghiệm trên Linux (29 bước kiểm tra) |
-| Bảo mật ghép nối, vòng lặp AI, máy chủ, bộ lệnh nói | Đã chạy tự động: hơn 100 bài test trên Linux; Windows chạy qua GitHub Actions |
+| Ghép nối, truyền hình, chạm, gõ tiếng Việt, lệnh nói chạy ngay, hộp xác nhận, nút Dừng, ba bố cục màn hình | Đã chạy tự động: trình duyệt giả lập điện thoại cảm ứng điều khiển một màn hình máy tính thử nghiệm trên Linux (40 bước kiểm tra) |
+| Lưu đăng nhập: máy tính tắt rồi bật lại, mở lại app, nhập khóa sau khi đang chạy, bị tạm khóa rồi tự vào lại | Đã chạy tự động trong 40 bước trên: tắt hẳn máy chủ rồi chạy lại, điện thoại tự kết nối bằng ghép nối cũ |
+| Bảo mật ghép nối, vòng lặp AI, máy chủ, bộ lệnh nói, nhập khóa, tự khởi động | Đã chạy tự động: hơn 140 bài test trên Linux; Windows chạy qua GitHub Actions |
+| Kiểm tra khóa với Claude thật | Đã thử một lần với một khóa giả: Claude từ chối và chương trình báo đúng "không nhận khóa". Chưa thử với khóa thật |
 | Vòng lặp AI với Claude thật | **Chưa.** Mới chạy với Claude giả lập theo đúng định dạng tài liệu API. Cần khóa API để thử thật |
 | Máy Windows thật có Unikey, màn hình tỉ lệ 125% hoặc 150% | **Chưa** thử trên máy thật |
 | Tailscale Serve thật | **Chưa.** Mới thử với lệnh `tailscale` giả lập |
@@ -176,4 +207,4 @@ cd e2e && npm install && npx playwright install chromium
 xvfb-run -a -s "-screen 0 1280x720x24" node e2e/run.js
 ```
 
-Cấu trúc: `voicedesk/server.py` (máy chủ, WebSocket), `screen.py` và `inputs.py` (chụp màn hình, chuột, phím), `intents.py` và `actions.py` (lệnh nói chạy ngay), `agent.py` (vòng lặp Claude computer use), `pairing.py` (Tailscale, mã QR), `web/` (app trên điện thoại). Mục tiêu gốc ở `GOAL.md`, tình trạng bàn giao ở `HANDOFF.md`.
+Cấu trúc: `voicedesk/server.py` (máy chủ, WebSocket), `screen.py` và `inputs.py` (chụp màn hình, chuột, phím), `intents.py` và `actions.py` (lệnh nói chạy ngay), `agent.py` (vòng lặp Claude computer use), `pairing.py` (Tailscale, mã QR), `apikey.py` (nhập và lưu khóa), `autostart.py` (tự chạy cùng Windows), `web/` (app trên điện thoại). Mục tiêu gốc ở `GOAL.md`, tình trạng bàn giao ở `HANDOFF.md`.

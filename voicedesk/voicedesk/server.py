@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import secrets
 import struct
 import time
@@ -169,6 +170,20 @@ class Hub:
                 "monitor": c.monitor, "mode": c.mode,
                 "monitors": [{"i": m.index, "w": m.width, "h": m.height} for m in mons]}
 
+    async def watch_ai(self, every: float) -> None:
+        """Tell the phones when a Claude key is entered or removed on the PC while they are connected."""
+        last = config.ai_ready()
+        while True:
+            await asyncio.sleep(every)
+            now = config.ai_ready()
+            if now == last:
+                continue
+            last = now
+            self.audit.write("ai_key", ready=now)
+            await self.send({"t": "ai", "on": now})
+            await self.say("Máy tính đã có khóa Claude API. Lệnh nhiều bước dùng được rồi." if now else
+                           "Khóa Claude API trên máy tính đã bị gỡ. Lệnh tức thì vẫn chạy.")
+
     # ---- confirmations -----------------------------------------------------------------------
 
     async def ask(self, action: str, details: str, timeout: float = 120.0) -> bool:
@@ -238,7 +253,7 @@ class Hub:
             return
         if not config.ai_ready():
             await self.say("Lệnh này cần AI nhìn màn hình, mà máy tính chưa có khóa Claude API. "
-                           "Xem mục “Bật AI” trong README.", who="err", speak=True)
+                           "Trên máy tính, chạy ApiKey.cmd để nhập khóa (chỉ một lần).", who="err", speak=True)
             return
         self.task = asyncio.create_task(self._run_agent(text))
 
@@ -386,7 +401,8 @@ async def _ws(request: web.Request) -> web.WebSocketResponse:
         token = None
     if not hub.gate.check(token):
         hub.audit.write("auth_failed")
-        await ws.send_json({"t": "auth", "ok": False, "wait": round(hub.gate.locked_for())})
+        # Rounded up: a paired phone that knocks in the last moment of a lockout must hear "wait", not "wrong code".
+        await ws.send_json({"t": "auth", "ok": False, "wait": math.ceil(hub.gate.locked_for())})
         await ws.close()
         return ws
 
@@ -421,7 +437,7 @@ async def _ws(request: web.Request) -> web.WebSocketResponse:
 
 
 def make_app(cfg: config.Config, *, inputs=None, screen=None, agent_client=None, on_paired=lambda: None,
-             log=print) -> web.Application:
+             log=print, ai_poll: float = 3.0) -> web.Application:
     app = web.Application()
     app[HUB] = Hub(cfg, inputs=inputs, screen=screen, agent_client=agent_client, log=log)
     app[ON_PAIRED] = on_paired
@@ -429,8 +445,11 @@ def make_app(cfg: config.Config, *, inputs=None, screen=None, agent_client=None,
         app.router.add_get(route, _static)
     app.router.add_get("/ws", _ws)
 
-    async def _cleanup(app_: web.Application) -> None:
+    async def _background(app_: web.Application):
+        watcher = asyncio.create_task(app_[HUB].watch_ai(ai_poll))
+        yield
+        watcher.cancel()
         app_[HUB].close()
 
-    app.on_cleanup.append(_cleanup)
+    app.cleanup_ctx.append(_background)
     return app

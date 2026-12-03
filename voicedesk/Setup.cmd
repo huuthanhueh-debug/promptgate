@@ -36,7 +36,14 @@ if errorlevel 1 goto :failed
 if errorlevel 1 goto :failed
 
 echo.
+if defined CI (
+    ".venv\Scripts\python.exe" -m voicedesk --autostart status
+) else (
+    ".venv\Scripts\python.exe" -m voicedesk --autostart ask
+)
+echo.
 echo   Xong. Buoc tiep theo: bam dup Start.cmd
+echo   Khoa Claude API nhap luc nao cung duoc: bam dup ApiKey.cmd
 echo.
 goto :end
 

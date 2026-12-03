@@ -21,3 +21,7 @@ Ghi lại những điều đã gặp thật khi xây và kiểm tra, để phiê
 ## Giới hạn đã biết của cách làm này
 
 11. Chương trình thường (không phải dịch vụ hệ thống) không thao tác được trên màn hình khóa và hộp thoại UAC. Đây là khác biệt lớn nhất so với TeamViewer.
+12. **Làm tròn thời gian khóa phải làm tròn lên.** Máy chủ từng gửi `wait` làm tròn gần nhất: điện thoại đã ghép mà kết nối đúng nửa giây cuối của đợt tạm khóa nhận `wait: 0`, hiểu là "mã sai" và ngừng thử lại. Sửa: `math.ceil`, và màn hình "mã sai" bấm Kết nối với ô trống thì thử lại ghép nối đã lưu.
+13. **"Đã lưu" chưa đủ, phải thử cả đường quay lại.** Ghép nối và khóa vốn đã nằm trên đĩa, nhưng ba chỗ vẫn làm người dùng tưởng bị đăng xuất: không tự thử lại sau tạm khóa, khóa nhập sau không được nhận khi đang chạy (client Claude giữ khóa cũ), Tailscale chưa kịp lên lúc máy vừa bật thì bỏ luôn. Kiểm tra đầu-cuối nay tắt hẳn máy chủ rồi chạy lại.
+14. **`start` với tệp .cmd dùng `cmd /K`,** cửa sổ ở lại sau khi tệp chạy xong. Tệp khởi động dùng `start "VoiceDesk" /min cmd /c ""đường dẫn""` để cửa sổ tự đóng khi máy chủ tắt.
+15. **`getpass` trên Windows đọc thẳng bàn phím, không đọc stdin.** Đầu vào dẫn qua ống (CI, script) sẽ treo. Chỉ dùng `getpass` khi stdin là cửa sổ lệnh thật; còn lại đọc một dòng từ stdin.

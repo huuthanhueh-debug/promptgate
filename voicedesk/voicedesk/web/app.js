@@ -15,7 +15,7 @@
   };
 
   const S = {
-    token: store.get('token', ''), ws: null, state: 'boot', tries: 0, retryTimer: 0,
+    token: store.get('token', ''), ws: null, state: 'boot', tries: 0, retryTimer: 0, lockTick: 0, pongs: 0,
     mode: store.get('mode', 'touch'), quality: store.get('quality', 'auto'),
     lang: store.get('lang', 'vi-VN'), tts: store.get('tts', '0'),
     monitor: 1, monitors: [], ai: false, busy: false, version: '',
@@ -37,10 +37,12 @@
   const TEXT = {
     boot: ['VoiceDesk', 'Đang khởi động.'],
     connecting: ['Đang kết nối', 'Đang tìm máy tính.'],
-    offline: ['Chưa thấy máy tính', 'Máy đang tắt, đang ngủ, hoặc VoiceDesk chưa chạy. Kiểm tra Tailscale trên điện thoại đã bật chưa. Ứng dụng tự thử lại.'],
+    offline: ['Chưa thấy máy tính', 'Máy đang tắt, đang ngủ, hoặc VoiceDesk chưa chạy. Kiểm tra Tailscale trên điện thoại đã bật chưa. Ghép nối vẫn được giữ, ứng dụng tự thử lại.'],
     pair: ['Chưa ghép nối', 'Trên máy tính, chạy Start.cmd rồi quét mã QR hiện ra. Cũng có thể dán mã ghép nối vào đây.'],
     denied: ['Mã ghép nối không đúng', 'Mã đã được đổi trên máy tính, hoặc nhập sai. Quét lại mã QR mới.'],
+    locked: ['Máy tính tạm khóa cửa', 'Có nhiều lần nhập sai mã ghép nối, nên máy tính tạm ngừng nhận kết nối. Ghép nối của điện thoại này vẫn được giữ.'],
   };
+  const WAITING = ['offline', 'locked'];        // still paired: the app keeps trying by itself
 
   function setState(state, extra) {
     S.state = state;
@@ -55,7 +57,7 @@
     $('veil-input').hidden = !(state === 'pair' || state === 'denied');
     const btn = $('veil-btn');
     btn.hidden = state === 'connecting' || state === 'boot';
-    btn.textContent = state === 'offline' ? 'Thử lại ngay' : 'Kết nối';
+    btn.textContent = WAITING.includes(state) ? 'Thử lại ngay' : 'Kết nối';
   }
 
   function statusLine() {
@@ -72,6 +74,7 @@
 
   function connect() {
     clearTimeout(S.retryTimer);
+    clearInterval(S.lockTick);
     if (!S.token) return setState('pair');
     if (S.ws) { const old = S.ws; S.ws = null; old.close(); }
     setState('connecting');
@@ -85,17 +88,39 @@
       S.ws = null;
       setBusy(false);
       hideConfirm();
-      if (S.state === 'denied' || S.state === 'pair') return;
+      if (S.state === 'denied' || S.state === 'pair' || S.state === 'locked') return;
       const wait = [1, 2, 3, 5, 8, 10][Math.min(S.tries++, 5)];
       setState('offline');
-      S.retryTimer = setTimeout(connect, wait * 1000);
+      // In the background nothing is retried (saves battery); coming back to the app reconnects at once.
+      if (!document.hidden) S.retryTimer = setTimeout(connect, wait * 1000);
     };
+  }
+
+  /** The PC refuses everyone for a while after several wrong codes. Wait it out; the pairing is kept. */
+  function waitOutLock(seconds) {
+    clearInterval(S.lockTick);
+    let left = Math.ceil(seconds) + 1;
+    const show = () => setState('locked', `Tự thử lại sau ${left} giây.`);
+    show();
+    S.lockTick = setInterval(() => {
+      left -= 1;
+      if (left > 0) return show();
+      connect();
+    }, 1000);
+  }
+
+  /** Ask the browser not to clear this device's pairing when the phone runs low on storage. */
+  function keepPairing() {
+    try {
+      if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { /* optional */ });
+    } catch { /* not supported */ }
   }
 
   function onJson(m) {
     switch (m.t) {
       case 'auth':
-        if (!m.ok) setState('denied', m.wait ? `Thử lại sau ${m.wait} giây.` : '');
+        if (m.ok) break;
+        if (m.wait > 0) waitOutLock(m.wait); else setState('denied');
         break;
       case 'hello':
         S.tries = 0;
@@ -105,13 +130,19 @@
         send({ t: 'set', mode: S.quality, paused: document.hidden });
         renderSettings();
         keepAwake();
+        keepPairing();
+        break;
+      case 'ai':            // a Claude key was entered (or removed) on the PC while this app was open
+        S.ai = !!m.on;
+        if (S.state === 'live') $('status').textContent = statusLine();
+        renderSettings();
         break;
       case 'cur': setCursor(m.x / 65535, m.y / 65535); break;
       case 'log': addLine(m.who, m.text, m.speak); break;
       case 'state': setBusy(!!m.busy); break;
       case 'confirm': showConfirm(m); break;
       case 'confirm_done': if (m.id === S.confirmId) hideConfirm(); break;
-      case 'pong': S.rtt = performance.now() - m.id; if (S.state === 'live') $('status').textContent = statusLine(); break;
+      case 'pong': S.pongs++; S.rtt = performance.now() - m.id; if (S.state === 'live') $('status').textContent = statusLine(); break;
     }
   }
 
@@ -608,8 +639,9 @@
   // ---- pairing and reconnect screen --------------------------------------------------------------
 
   function veilAction() {
-    if (S.state === 'offline') { S.tries = 0; return connect(); }
+    if (WAITING.includes(S.state)) { S.tries = 0; return connect(); }
     const raw = $('veil-input').value.trim();
+    if (!raw && S.token) return connect();        // nothing new typed: try the saved pairing again
     const m = /[#&]k=([\w-]{32,})/.exec(raw) || /^([\w-]{32,})$/.exec(raw);
     if (!m) { $('veil-text').textContent = 'Mã chưa đúng định dạng. Hãy quét mã QR trên máy tính.'; return; }
     S.token = m[1];
@@ -635,9 +667,18 @@
   document.addEventListener('visibilitychange', () => {
     send({ t: 'set', paused: document.hidden });       // no picture is sent while the app is in the background
     if (document.hidden) return stopListening();
-    if (S.state === 'live') keepAwake();
-    else if (S.state === 'offline') { S.tries = 0; connect(); }
+    if (S.state === 'live') { keepAwake(); checkAlive(); }
+    else if (WAITING.includes(S.state)) { S.tries = 0; connect(); }
   });
+
+  /** After the phone has slept, the connection can be dead before the browser notices. Find out now. */
+  let probe = 0;
+  function checkAlive() {
+    const before = S.pongs;
+    send({ t: 'ping', id: performance.now() });
+    clearTimeout(probe);
+    probe = setTimeout(() => { if (S.state === 'live' && S.pongs === before) connect(); }, 3000);
+  }
 
   setInterval(() => {
     S.fps = Math.round(S.frames / 5);
