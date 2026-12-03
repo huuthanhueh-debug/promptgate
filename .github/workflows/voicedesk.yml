@@ -54,6 +54,16 @@ jobs:
       - run: .venv\Scripts\python -m pip install -q pytest
       - name: Tests on the real Windows desktop (SendInput typing, DPI, screen capture)
         run: .venv\Scripts\python -m pytest tests -rs
+      - name: The same from a folder with a space in its name (installer, launchers, Startup entry)
+        run: |
+          set "DEST=%RUNNER_TEMP%\My Apps (test)\VoiceDesk"
+          robocopy . "%DEST%" /E /XD .venv .pytest_cache __pycache__ /NFL /NDL /NJH /NJS
+          if errorlevel 8 exit /b 1
+          cd /d "%DEST%" || exit /b 1
+          call Setup.cmd || exit /b 1
+          call Start.cmd --version || exit /b 1
+          .venv\Scripts\python -m pip install -q pytest || exit /b 1
+          .venv\Scripts\python -m pytest tests\test_signin.py -rs -k "windows" || exit /b 1
 
   e2e:
     name: phone to PC, end to end
