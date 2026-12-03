@@ -1,0 +1,23 @@
+# Bài học rút ra (VoiceDesk)
+
+Ghi lại những điều đã gặp thật khi xây và kiểm tra, để phiên sau không lặp lại.
+
+## Kỹ thuật
+
+1. **Hộp xác nhận không được che nút micro.** Bản đầu, hộp "Cần xác nhận" phủ lên nút micro nên không thể nói "đồng ý". Bài kiểm tra đầu-cuối phát hiện ra. Đã thêm nút micro ngay trong hộp.
+2. **Bỏ dấu tiếng Việt làm hai từ trái nghĩa trùng nhau.** "đúng" và "dừng" bỏ dấu đều thành "dung". Câu trả lời xác nhận phải so khớp có dấu; chữ gõ không dấu mà mơ hồ thì coi là "không".
+3. **Tên do người dùng đặt phải được ưu tiên trước mẫu câu chung.** Ứng dụng tên "Phần mềm lễ tân" bị mẫu "mở phần mềm ..." cắt mất hai chữ đầu. Kiểm tra tên riêng trước.
+4. **Đọc vị trí con trỏ chuột trên luồng chụp hình, không phải luồng thao tác.** Nếu dùng chung, một thao tác dài của AI làm hình trên điện thoại đứng yên.
+5. **Tệp .cmd phải giữ xuống dòng kiểu Windows (CRLF)** và chỉ dùng chữ không dấu. Đánh dấu `*.cmd -text` trong `.gitattributes` để Git không đổi.
+6. **Bản SDK `anthropic` 2.x dùng thư viện `httpx2`, không phải `httpx`.** Test không nên dựng lỗi API bằng lớp của thư viện HTTP; dùng đối tượng giả đơn giản.
+
+## Kiểm thử
+
+7. **Chromium không giao diện có sẵn `window.SpeechRecognition` thật.** Muốn giả lập giọng nói phải thay cả `SpeechRecognition` lẫn `webkitSpeechRecognition`, nếu không app dùng bản thật và lệnh nói không bao giờ đến.
+8. **Một cú chạm ngay sau cử chỉ hai ngón bị Chromium nuốt.** Chờ khoảng nửa giây sau khi nhấc ngón rồi mới chạm tiếp.
+9. **Cuộn có quán tính làm bài kiểm tra đạt giả.** Chờ vị trí cuộn đứng yên rồi mới so sánh.
+10. **Đường dẫn TMPDIR dài làm Chromium không khởi động** ("Socket path too long"). Dùng một đường dẫn ngắn.
+
+## Giới hạn đã biết của cách làm này
+
+11. Chương trình thường (không phải dịch vụ hệ thống) không thao tác được trên màn hình khóa và hộp thoại UAC. Đây là khác biệt lớn nhất so với TeamViewer.

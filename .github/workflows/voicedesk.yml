@@ -1,0 +1,87 @@
+name: voicedesk
+on:
+  push:
+    branches: [main]
+    paths: ['voicedesk/**', '.github/workflows/voicedesk.yml']
+  pull_request:
+    paths: ['voicedesk/**', '.github/workflows/voicedesk.yml']
+permissions:
+  contents: read
+concurrency:
+  group: voicedesk-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  linux:
+    name: tests (ubuntu, py${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.12', '3.13']
+    defaults:
+      run:
+        working-directory: voicedesk
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: sudo apt-get update && sudo apt-get install -y xvfb libtk8.6
+      - run: python -m pip install -q -r requirements-dev.txt
+      - name: Tests on a virtual display (real screen capture, mouse and keyboard)
+        run: xvfb-run -a -s "-screen 0 1280x720x24" python -m pytest tests -rs
+
+  windows:
+    name: tests (windows, py${{ matrix.python }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.12', '3.13']
+    defaults:
+      run:
+        working-directory: voicedesk
+        shell: cmd
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Setup.cmd, the installer a user double-clicks
+        run: call Setup.cmd
+      - name: Start.cmd runs
+        run: call Start.cmd --version
+      - run: .venv\Scripts\python -m pip install -q pytest
+      - name: Tests on the real Windows desktop (SendInput typing, DPI, screen capture)
+        run: .venv\Scripts\python -m pytest tests -rs
+
+  e2e:
+    name: phone to PC, end to end
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: voicedesk
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update && sudo apt-get install -y xvfb
+      - run: python -m pip install -q -r requirements.txt
+      - run: npm install --no-audit --no-fund
+        working-directory: voicedesk/e2e
+      - run: npx playwright install --with-deps chromium
+        working-directory: voicedesk/e2e
+      - name: A touch-screen phone browser drives a mock PC through the real host
+        run: xvfb-run -a -s "-screen 0 1280x720x24" node e2e/run.js
+        env:
+          VOICEDESK_PYTHON: python
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: voicedesk-e2e-screenshots
+          path: voicedesk/e2e/out/
+          if-no-files-found: ignore
