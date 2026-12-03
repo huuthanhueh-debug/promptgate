@@ -68,6 +68,24 @@ Máy Samsung cần [Samsung USB Driver](https://developer.samsung.com/android-us
 | Hiệu năng | Deck đã tắt hiệu ứng làm mờ nền cho chip yếu. Bật "Giảm hiệu ứng chuyển động" trong Cài đặt → Hỗ trợ nếu vẫn thấy giật |
 | Không tắt màn hình | Deck tự bật "Không khóa màn hình khi sạc" qua adb. Nếu vẫn tắt: Tùy chọn nhà phát triển → **Không khóa màn hình** |
 
+## Độ nhạy: bấm là hiện
+
+| Khâu | Deck làm gì |
+|---|---|
+| Máy tính bảng → PC | Kết nối HTTP giữ mở suốt, không phải bắt tay lại mỗi lần bấm. Lệnh bấm đi thẳng qua cáp, không qua service worker |
+| App đã mở | Đưa đúng cửa sổ đó lên trước, kể cả khi đang thu nhỏ, không mở thêm bản thứ hai |
+| App chưa mở | Mở app, rồi canh tối đa 15 giây: cửa sổ vừa hiện là đưa lên trước ngay, kể cả app khởi động chậm như Excel, Word |
+| Trang web | Mở tab mới và đưa cửa sổ trình duyệt chứa tab đó lên trước |
+| Màn hình laptop đang tắt vì không dùng | Mỗi lần bấm đánh thức màn hình |
+| Windows chặn đổi cửa sổ | Deck thử lần lượt nhiều cách, chỉ dùng phím Alt khi các cách nhẹ hơn không được |
+| Rút cáp rồi cắm lại | Nhận ra ngay, nối lại trong khoảng 1 giây, không mở thêm tab trùng |
+
+Kiểm tra: Cài đặt → **Đo độ nhạy**. Cáp tốt cắm thẳng vào laptop thường dưới 15 ms. Trên 40 ms: thử cáp khác, hoặc cắm thẳng vào cổng của laptop thay vì qua hub. Dòng "Lần bấm gần nhất" cho biết tổng thời gian và phần PC xử lý.
+
+Giới hạn của Windows:
+- Laptop đang khóa: Deck vẫn mở app, nhưng phải mở khóa mới thấy. Máy tính bảng sẽ báo "PC đang khóa".
+- Ứng dụng chạy quyền Administrator: vẫn đưa lên trước được, nhưng không nhận phím hay dán từ Deck.
+
 ## Sửa nút
 
 | Cách | Làm thế nào |

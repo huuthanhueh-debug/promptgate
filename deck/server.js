@@ -184,12 +184,13 @@ function authorized(req, url) {
 
 async function api(req, res, url) {
   const p = url.pathname;
-  if (p === '/api/ping') return json(res, 200, { ok: true, app: 'promptgate-deck', version: VERSION });
+  if (p === '/api/ping') return json(res, 200, { ok: true, app: 'promptgate-deck', version: VERSION, t: Date.now() });
   if (!authorized(req, url)) return json(res, 401, { ok: false, message: 'Sai hoặc thiếu mã ghép nối. Mở lại đường dẫn từ PC (npm run deck -- --url).' });
 
   if (p === '/api/events' && req.method === 'GET') {
     res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
-    res.write(`retry: 2000\nevent: state\ndata: ${JSON.stringify(state())}\n\n`);
+    res.write(`retry: 800\nevent: state\ndata: ${JSON.stringify(state())}\n\n`);
+    res.tablet = /Android/i.test(req.headers['user-agent'] || '');
     clients.add(res);
     log(`client connected (${clients.size})`);
     const ping = setInterval(() => { try { res.write(': ping\n\n'); } catch (_) { /* closed */ } }, 15000);
@@ -202,13 +203,17 @@ async function api(req, res, url) {
     const body = await readBody(req);
     const tile = C.findTile(cfg, String(body.id || ''));
     if (!tile) return json(res, 404, { ok: false, message: 'Không tìm thấy nút này, hãy tải lại trang' });
+    const t0 = Date.now();
     try {
-      const r = await serial(() => actions.run(tile.action, { agent, cfg }));
+      const r = await serial(() => actions.run(tile.action, { agent, cfg, label: tile.label }));
       if (r.ok && !r.client) stats.hit(tile.id);
+      r.ms = Date.now() - t0;
+      if (r.ms > 400) log(`run ${tile.id} took ${r.ms} ms`);
+      if (!r.client) fgSoon();
       return json(res, 200, r);
     } catch (e) {
       log(`run ${tile.id} failed: ${e.message}`);
-      return json(res, 200, { ok: false, message: e.message });
+      return json(res, 200, { ok: false, message: e.message, ms: Date.now() - t0 });
     }
   }
   if (p === '/api/send' && req.method === 'POST') {
@@ -277,6 +282,23 @@ const server = http.createServer((req, res) => {
 });
 
 // ------------------------------------------------------------------ loops
+// The window in front on the PC drives the context strip on the tablet. Polled while a tablet is
+// connected, and right after each tap so the strip follows the app the tap brought forward.
+let fgBusy = false;
+async function pollFg() {
+  if (!clients.size || fgBusy) return;
+  fgBusy = true;
+  try {
+    const w = await agent.call('fg', {}, 3000);
+    const next = { process: w.process || '', title: (w.title || '').slice(0, 200) };
+    if (next.process !== fg.process || next.title !== fg.title) {
+      fg = next;
+      broadcast('fg', Object.assign({ context: contextFor(fg) }, fg));
+    }
+  } catch (_) { /* agent restarting */ } finally { fgBusy = false; }
+}
+function fgSoon() { setTimeout(pollFg, 120); setTimeout(pollFg, 700); }
+
 function startLoops() {
   agent.start();
   usage.refresh(true).then(() => broadcast('usage', usage.summary)).catch((e) => log('usage: ' + e.message));
@@ -286,24 +308,12 @@ function startLoops() {
   setTimeout(() => { sys = sysInfo(); broadcast('sys', sys); }, 1000);
   setInterval(() => { sys = sysInfo(); if (clients.size) broadcast('sys', sys); }, 4000);
 
-  let fgBusy = false;
-  setInterval(async () => {
-    if (!clients.size || fgBusy) return;
-    fgBusy = true;
-    try {
-      const w = await agent.call('fg', {}, 3000);
-      const next = { process: w.process || '', title: (w.title || '').slice(0, 200) };
-      if (next.process !== fg.process || next.title !== fg.title) {
-        fg = next;
-        broadcast('fg', Object.assign({ context: contextFor(fg) }, fg));
-      }
-    } catch (_) { /* agent restarting */ } finally { fgBusy = false; }
-  }, 1000);
+  setInterval(pollFg, 600);
 
   setInterval(() => { if (clients.size) broadcast('meta', { hot: stats.hot(cfg), events: upcoming(), lunar: lunar.today() }); }, 5 * 60000);
 
   if (process.env.DECK_NO_ADB !== '1') {
-    adb = new AdbWatcher({ port, key: KEY, cfg: () => cfg, log, onChange: () => broadcast('status', status()) });
+    adb = new AdbWatcher({ port, key: KEY, cfg: () => cfg, log, onChange: () => broadcast('status', status()), tabletOnline: () => [...clients].some((c) => c.tablet) });
     adb.start();
   }
 }
@@ -324,6 +334,12 @@ server.on('error', (e) => {
   log('server error: ' + e.message);
   throw e;
 });
+
+// Keep idle connections from the tablet open (the default 5 s closes them between taps, and each
+// new connection has to be set up again through adb), and send small replies without delay.
+server.keepAliveTimeout = 10 * 60000;
+server.headersTimeout = 10 * 60000 + 5000;
+server.on('connection', (sock) => sock.setNoDelay(true));
 
 const host = cfg.lan ? '0.0.0.0' : '127.0.0.1';
 server.listen(port, host, () => {

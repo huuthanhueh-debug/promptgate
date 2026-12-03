@@ -95,6 +95,8 @@ class DryAgent {
       case 'fg': return Object.assign({ ok: true }, this.fg);
       case 'clip': case 'copySel': return { ok: true, text: this.clip };
       case 'focus': return { ok: true, found: false };
+      case 'launch': case 'open': return { ok: true, found: false, opened: true, dry: true };
+      case 'watch': return { ok: true, watch: 'dry-run', focus: '' };
       case 'windows': return { ok: true, windows: [] };
       default: return { ok: true, dry: true };
     }

@@ -1,8 +1,9 @@
 'use strict';
-// USB link to the Android tablet. Every few seconds: list devices with adb; for each newly
-// authorised one, map the tablet's localhost:PORT to this PC (adb reverse), keep its screen on
-// while plugged in, and open the deck in the tablet's browser. Nothing goes over Wi-Fi.
-const { execFile } = require('child_process');
+// USB link to the Android tablet. adb reports plug and unplug the moment they happen
+// (track-devices), with a slow poll as a safety net. For each newly authorised tablet: map its
+// localhost:PORT to this PC (adb reverse), keep its screen on while plugged in, and open the deck
+// unless the page already on the tablet reconnects by itself. Nothing goes over Wi-Fi.
+const { execFile, spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
@@ -30,16 +31,42 @@ class AdbWatcher {
     this.opts = opts; // { port, key, cfg: () => config, log, onChange }
     this.adb = findAdb(opts.cfg().adbPath);
     this.devices = new Map(); // serial -> { state, model, ready, error }
-    this.available = null; this.timer = null; this.busy = false;
+    this.available = null; this.timer = null; this.busy = false; this.again = false;
+    this.tracker = null; this.stopped = false; this.lastVerify = Date.now();
   }
-  start() { this.tick(); this.timer = setInterval(() => this.tick(), 3000); }
-  stop() { clearInterval(this.timer); }
+  start() {
+    this.tick();
+    this.timer = setInterval(() => this.tick(), 5000);
+    this.track();
+  }
+  stop() {
+    this.stopped = true; clearInterval(this.timer);
+    if (this.tracker) { try { this.tracker.kill(); } catch (_) { /* gone */ } }
+  }
+  // `adb track-devices` prints the device list every time it changes. Any output means "look now".
+  track() {
+    if (this.stopped || this.tracker) return;
+    let p;
+    try { p = spawn(this.adb, ['track-devices'], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }); } catch (_) { return; }
+    this.tracker = p;
+    let soon = null;
+    p.stdout.on('data', () => { clearTimeout(soon); soon = setTimeout(() => this.tick(), 60); });
+    const ended = (failed) => {
+      if (this.tracker !== p) return;
+      this.tracker = null;
+      // The adb server went away (restart, another tool): its port mappings went with it.
+      for (const d of this.devices.values()) d.ready = false;
+      if (!this.stopped) setTimeout(() => this.track(), failed || this.available === false ? 15000 : 1500);
+    };
+    p.on('error', () => ended(true)); // adb missing: the poll reports it
+    p.on('exit', () => ended(false));
+  }
   status() {
     return { available: this.available, adb: this.adb, devices: [...this.devices.entries()].map(([serial, d]) => ({ serial, state: d.state, model: d.model, ready: d.ready, error: d.error })) };
   }
   async tick() {
-    if (this.busy) return;
-    this.busy = true;
+    if (this.busy) { this.again = true; return; }
+    this.busy = true; this.again = false;
     try {
       const r = await run(this.adb, ['devices', '-l'], 6000);
       if (!r.ok) {
@@ -64,23 +91,47 @@ class AdbWatcher {
         if (state === 'device' && !d.ready) await this.prepare(serial, d);
       }
       for (const s of [...this.devices.keys()]) if (!seen.has(s)) { this.devices.delete(s); this.opts.log('tablet disconnected: ' + s); this.changed(); }
-    } finally { this.busy = false; }
+      if (Date.now() - this.lastVerify > 30000) { this.lastVerify = Date.now(); await this.verify(); }
+    } finally {
+      this.busy = false;
+      if (this.again) setTimeout(() => this.tick(), 0);
+    }
   }
-  async prepare(serial, d) {
+  // Another tool (Android Studio, scrcpy, `adb reverse --remove-all`) can drop the port mapping
+  // while the cable stays in. Check now and then, and map it again.
+  async verify() {
+    for (const [serial, d] of this.devices) {
+      if (d.state !== 'device' || !d.ready) continue;
+      const r = await run(this.adb, ['-s', serial, 'reverse', '--list'], 4000);
+      if (r.ok && !r.out.includes(`tcp:${this.opts.port}`)) {
+        this.opts.log('port mapping lost, restoring: ' + serial);
+        d.ready = false;
+        await this.prepare(serial, d, true);
+      }
+    }
+  }
+  async prepare(serial, d, quiet) {
     const cfg = this.opts.cfg();
     const port = String(this.opts.port);
     const rev = await run(this.adb, ['-s', serial, 'reverse', `tcp:${port}`, `tcp:${port}`]);
     if (!rev.ok) { d.error = 'adb reverse: ' + rev.err.trim().slice(0, 160); this.changed(); return; }
-    if (cfg.keepAwake) await run(this.adb, ['-s', serial, 'shell', 'svc', 'power', 'stayon', 'usb']);
-    if (cfg.autoOpenOnConnect) {
-      const url = `http://localhost:${port}/?k=${encodeURIComponent(this.opts.key)}`;
-      const args = ['-s', serial, 'shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', `'${url}'`];
-      if (cfg.browserPackage) args.push('-p', cfg.browserPackage);
-      await run(this.adb, args);
-    }
     d.ready = true; d.error = null;
     this.opts.log(`tablet ready: ${serial} ${d.model}`);
     this.changed();
+    if (cfg.keepAwake) await run(this.adb, ['-s', serial, 'shell', 'svc', 'power', 'stayon', 'usb']);
+    if (cfg.autoOpenOnConnect && !quiet) this.openDeck(serial, cfg, port);
+  }
+  // A deck page left open on the tablet reconnects by itself within a second of the mapping coming
+  // back; opening it again would only stack another browser tab. Wait briefly, open if nothing came.
+  async openDeck(serial, cfg, port) {
+    const online = this.opts.tabletOnline || (() => false);
+    for (let i = 0; i < 16 && !online(); i++) await new Promise((r) => setTimeout(r, 100));
+    if (online()) return;
+    const url = `http://localhost:${port}/?k=${encodeURIComponent(this.opts.key)}`;
+    // application_id makes Chrome reuse the tab it opened last time instead of adding a new one.
+    const args = ['-s', serial, 'shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', `'${url}'`, '--es', 'com.android.browser.application_id', 'promptgate-deck'];
+    if (cfg.browserPackage) args.push('-p', cfg.browserPackage);
+    await run(this.adb, args);
   }
   changed() { try { this.opts.onChange && this.opts.onChange(this.status()); } catch (_) { /* listener errors are not ours */ } }
 }

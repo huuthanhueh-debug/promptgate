@@ -139,7 +139,17 @@ function throws(fn, re) { try { fn(); return false; } catch (e) { return re ? re
   const ctx = { agent: ag, cfg };
   const last = () => ag.calls[ag.calls.length - 1];
   let r = await actions.run({ type: 'url', url: 'https://mail.google.com' }, ctx);
-  check('url → open', r.ok && last().op === 'open' && last().target === 'https://mail.google.com');
+  check('url → launch', r.ok && last().op === 'launch' && last().target === 'https://mail.google.com');
+  r = await actions.run({ type: 'app', path: 'excel.exe', focus: { process: '^EXCEL$' } }, Object.assign({ label: 'Excel' }, ctx));
+  check('app → one launch call carrying its focus pattern', r.ok && last().op === 'launch' && last().focus.process === '^EXCEL$' && /Excel/.test(r.message), r);
+  r = await actions.run({ type: 'folder', path: 'D:\\Work' }, ctx);
+  check('folder → explorer, watched as explorer', r.ok && last().op === 'launch' && last().target === 'explorer.exe' && last().hint === '^explorer$');
+  check('launch message: focused window', actions.launchMessage({ found: true, focused: true, process: 'EXCEL' }, 'Excel').message === 'Đã chuyển sang Excel');
+  check('launch message: Windows refused focus → not ok', actions.launchMessage({ found: true, focused: false }, 'Excel').ok === false);
+  check('launch message: PC locked', /khóa/.test(actions.launchMessage({ found: false, opened: true, locked: true }, 'Zalo').message));
+  const nf = { calls: [], async call() { throw new Error('NOT_FOUND: C:\\x.exe'); } };
+  r = await actions.run({ type: 'app', path: 'C:\\x.exe' }, { agent: nf, cfg }).catch((e) => ({ ok: false, message: e.message }));
+  check('missing program → Vietnamese hint to fix the path', !r.ok && /Không tìm thấy/.test(r.message), r);
   r = await actions.run({ type: 'keys', keys: 'Win+Shift+S' }, ctx);
   check('keys → keys op with 3 virtual keys', r.ok && last().op === 'keys' && last().keys.length === 3);
   r = await actions.run({ type: 'system', cmd: 'lock' }, ctx);
@@ -150,7 +160,7 @@ function throws(fn, re) { try { fn(); return false; } catch (e) { return re ? re
   ag.clip = 'Doanh thu tháng 11';
   r = await actions.run({ type: 'ai', target: 'claude', text: 'Tóm tắt: {clipboard} ({date})', send: true }, ctx);
   const pasted = ag.calls.filter((c) => c.op === 'paste').pop();
-  check('ai: expands vars, opens the target, pastes and sends', r.ok && pasted && /^Tóm tắt: Doanh thu tháng 11 \(\d\d\/\d\d\/\d{4}\)$/.test(pasted.text) && pasted.enter === true && ag.calls.some((c) => c.op === 'open' && /claude\.ai/.test(c.target)), pasted);
+  check('ai: expands vars, opens the target, pastes and sends', r.ok && pasted && /^Tóm tắt: Doanh thu tháng 11 \(\d\d\/\d\d\/\d{4}\)$/.test(pasted.text) && pasted.enter === true && ag.calls.some((c) => c.op === 'launch' && /claude\.ai/.test(c.target) && c.focus && c.focus.title), pasted);
   r = await actions.run({ type: 'multi', delay: 0, steps: [{ type: 'keys', keys: 'Win+D' }, { type: 'media', key: 'mute' }] }, ctx);
   check('multi: runs every step', r.ok && /2 bước/.test(r.message));
   r = await actions.run({ type: 'prompt', target: 'claude', template: 'x' }, ctx);
@@ -159,6 +169,11 @@ function throws(fn, re) { try { fn(); return false; } catch (e) { return re ? re
   console.log('icon');
   const ic = png.icon(64, false);
   check('icon is a PNG', ic.slice(1, 4).toString() === 'PNG' && ic.readUInt32BE(16) === 64);
+
+  if (process.platform !== 'win32') {
+    console.log('usb link (fake adb)');
+    await adbTests();
+  }
 
   console.log('server end to end');
   await serverTests(home);
@@ -204,13 +219,14 @@ async function serverTests(home) {
     for (let i = 0; i < 50 && !/127|localhost/.test(out); i++) await new Promise((r) => setTimeout(r, 100));
     const key = fs.readFileSync(path.join(dh, 'key.txt'), 'utf8').trim();
     const ping = await req(port, 'GET', '/api/ping');
-    check('ping needs no key', ping.status === 200 && ping.json.app === 'promptgate-deck');
+    check('ping needs no key', ping.status === 200 && ping.json.app === 'promptgate-deck' && ping.json.t > 0);
+    check('idle connections stay open for the tablet (keep-alive)', /timeout=(\d+)/.test(ping.headers['keep-alive'] || '') && Number(/timeout=(\d+)/.exec(ping.headers['keep-alive'])[1]) >= 300, ping.headers['keep-alive']);
     check('state without key → 401', (await req(port, 'GET', '/api/state')).status === 401);
     check('state with a wrong key → 401', (await req(port, 'GET', '/api/state', { key: 'x'.repeat(key.length) })).status === 401);
     const st = await req(port, 'GET', '/api/state', { key });
     check('state with key → config + usage', st.status === 200 && st.json.config.pages.length >= 1 && st.json.status.agent.kind === 'dry-run');
     const run = await req(port, 'POST', '/api/run', { key, body: { id: 'gmail' } });
-    check('run a tile', run.status === 200 && run.json.ok === true, run.json);
+    check('run a tile, reports how long the PC took', run.status === 200 && run.json.ok === true && typeof run.json.ms === 'number', run.json);
     check('run an unknown tile → 404', (await req(port, 'POST', '/api/run', { key, body: { id: 'nope' } })).status === 404);
     const c = st.json.config;
     c.pages[0].tiles[0].action = { type: 'url', url: 'javascript:alert(1)' };
@@ -241,9 +257,44 @@ async function serverTests(home) {
       setTimeout(() => { r.destroy(); resolve({ status: -1, s: '' }); }, 4000);
     });
     check('live events stream starts with the state', sse.status === 200 && /"config"/.test(sse.s));
+    check('events stream asks for a quick reconnect', /^retry: (\d+)/.test(sse.s) && Number(/^retry: (\d+)/.exec(sse.s)[1]) <= 1000);
   } finally {
     srv.kill();
   }
+}
+
+// A stand-in adb that logs its arguments and reports one plugged-in tablet. POSIX only (shebang).
+async function adbTests() {
+  const { AdbWatcher } = require(path.join(ROOT, 'deck', 'lib', 'adb.js'));
+  const dir = path.join(TMP, 'fake-adb');
+  fs.mkdirSync(dir, { recursive: true });
+  const fake = path.join(dir, 'adb');
+  fs.writeFileSync(fake, `#!${process.execPath}
+const fs = require('fs');
+const a = process.argv.slice(2);
+fs.appendFileSync(process.env.FAKE_ADB_LOG, a.join(' ') + '\\n');
+if (a[0] === 'devices') console.log('List of devices attached\\nR9TAB123 device usb:1-1 product:gta7lite model:SM_T225 device:gta7lite transport_id:3\\n');
+else if (a[0] === 'track-devices') { process.stdout.write('0000'); setInterval(() => {}, 1000); }
+else if (a.includes('--list')) console.log('UsbFfs tcp:' + process.env.FAKE_ADB_PORT + ' tcp:' + process.env.FAKE_ADB_PORT);
+`);
+  fs.chmodSync(fake, 0o755);
+  const cfg = () => ({ adbPath: fake, keepAwake: true, autoOpenOnConnect: true, browserPackage: 'com.android.chrome' });
+  const runOne = async (name, online) => {
+    const logFile = path.join(dir, name + '.log');
+    fs.writeFileSync(logFile, '');
+    process.env.FAKE_ADB_LOG = logFile; process.env.FAKE_ADB_PORT = '7788';
+    const w = new AdbWatcher({ port: 7788, key: 'k123', cfg, log: () => {}, tabletOnline: () => online });
+    w.start();
+    await new Promise((r) => setTimeout(r, 2600));
+    w.stop();
+    return { log: fs.readFileSync(logFile, 'utf8'), status: w.status() };
+  };
+  const a = await runOne('fresh', false);
+  check('tablet found, port mapped, screen kept on', /reverse tcp:7788 tcp:7788/.test(a.log) && /svc power stayon usb/.test(a.log) && a.status.devices[0] && a.status.devices[0].ready && a.status.devices[0].model === 'SM T225', a);
+  check('no deck page on the tablet → opened once in Chrome, reusing its tab', (a.log.match(/am start/g) || []).length === 1 && /application_id promptgate-deck/.test(a.log) && /-p com\.android\.chrome/.test(a.log), a.log);
+  check('plug and unplug are watched live (track-devices)', /^track-devices$/m.test(a.log), a.log);
+  const b = await runOne('reconnect', true);
+  check('deck page reconnects by itself → no extra browser tab', /reverse tcp:7788/.test(b.log) && !/am start/.test(b.log), b.log);
 }
 
 async function agentTest() {
@@ -257,7 +308,36 @@ async function agentTest() {
     check('agent reports the foreground window', fg && fg.ok === true && typeof fg.process === 'string', fg);
     const w = await ag.call('windows', {}, 10000);
     check('agent lists windows', w && w.ok === true && Array.isArray(w.windows), w);
+
+    // Speed: one request through the agent (what every tap and the context strip pay).
+    const t0 = Date.now();
+    for (let i = 0; i < 20; i++) await ag.call('fg', {}, 5000);
+    const per = (Date.now() - t0) / 20;
+    console.log(`  info agent round trip: ${per.toFixed(1)} ms`);
+    check('agent answers fast (under 150 ms per request)', per < 150, per);
+
+    // Launch a program, then find and focus its window the way a tile does.
+    const L = await ag.call('launch', { target: 'notepad.exe' }, 15000);
+    check('launch starts a program and knows which window to wait for', L.ok && L.opened && /notepad/i.test(L.hint), L);
+    let found = null;
+    for (let i = 0; i < 40 && !found; i++) {
+      await new Promise((r) => setTimeout(r, 250));
+      found = ((await ag.call('windows', {}, 5000)).windows || []).find((x) => /notepad/i.test(x.process));
+    }
+    const watch = await ag.call('watch', {}, 5000);
+    console.log(`  info launch watcher: ${watch.watch} | focus: ${watch.focus} | browser: ${watch.browser} | locked: ${watch.locked}`);
+    if (!found && !(w.windows || []).length) {
+      console.log('  skip launch window checks: this machine has no desktop session');
+    } else {
+      check('launched program\'s window appears', !!found, found);
+      const f = await ag.call('launch', { target: 'notepad.exe', focus: { process: '^notepad$' } }, 10000);
+      console.log(`  info focus existing window: found=${f.found} focused=${f.focused} how=${f.how}`);
+      check('second tap finds the open window instead of starting another copy', f.found === true, f);
+    }
   } catch (e) {
     check('PowerShell agent compiles and answers', false, e.message);
-  } finally { ag.stop(); }
+  } finally {
+    ag.stop();
+    try { require('child_process').spawnSync('taskkill', ['/IM', 'notepad.exe', '/F'], { stdio: 'ignore' }); } catch (_) { /* none */ }
+  }
 }

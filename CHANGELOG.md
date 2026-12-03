@@ -21,6 +21,14 @@
   - Web chats are listed as not measurable.
 - Windows install: `deck\win\Cai-dat.cmd` checks Node.js, downloads Android platform-tools, adds autostart and a desktop icon. `Go-cai-dat.cmd` removes them.
 - Tests: `tests/deck.js` (lunar calendar, key combos, pricing, log parsing on fixtures, config validation, dry-run actions, server end to end; on Windows also the real PowerShell agent), wired into CI.
+- Responsiveness (tap on the tablet → app in front on the PC):
+  - One `launch` call per tap: focus the open window if there is one, otherwise start the program. For a few seconds after a start, a watcher thread brings the program's window to the front once it appears, including the browser window that received a new tab. It stops when a newer tap arrives or the user picks another window.
+  - Focus escalates only as far as needed: plain request after a zero-length mouse input, shared input queue, Alt, Alt+Tab call. The same input wakes a sleeping display.
+  - Window lookup moved into C# with `QueryFullProcessImageName`; it no longer enumerates every process per window. Store apps resolve to their own process (Calculator, Settings).
+  - Web tiles with a title pattern only look at browser windows, so a terminal titled "claude" is never picked.
+  - USB: plug and unplug are seen at once (`adb track-devices`); a lost port mapping is restored; a re-plug no longer stacks browser tabs (the open page reconnects, and Chrome reuses its tab).
+  - HTTP keep-alive of 10 minutes, no Nagle delay, a 15 s keep-warm ping, 0.8 s reconnect, and `/api/*` routed past the service worker so an idle worker never delays a tap.
+  - Settings shows cable round trip and the last tap's total and PC time, with a 20-ping "Đo độ nhạy" test.
 
 ## 1.4.0 — 2026-11-26 — spelling and handoff
 - Spelling auto-fix for English and Vietnamese (`scripts/lib/spell.js`), shared by every edition through `cleanFiller()`: common typos, teen-code shorthand (`ko` → `không`), Vietnamese tone marks on the wrong vowel (`cuả` → `của`, `sưả` → `sửa`), Telex keys left unconverted (`YTooi` → `Tôi`), and `i`/`im` → `I`/`I'm` in English text only. Code spans, URLs, paths and file names are never touched.

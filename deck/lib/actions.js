@@ -37,14 +37,40 @@ async function ensureTarget(name, cfg, agent) {
   if (!name || name === 'current') return { label: 'cửa sổ đang mở', opened: false };
   const t = cfg.targets[name];
   if (!t) throw new Error(`Chưa cấu hình AI "${name}"`);
-  if (t.match && (t.match.title || t.match.process)) {
+  if (!t.url) {
+    if (!t.match || !(t.match.title || t.match.process)) throw new Error(`"${t.label}" chưa có địa chỉ để mở`);
     const r = await agent.call('focus', { title: t.match.title, process: t.match.process });
-    if (r.found) { await sleep(250); return { label: t.label, opened: false }; }
+    if (!r.found) throw new Error(`Chưa thấy cửa sổ ${t.label} trên PC`);
+    await sleep(150);
+    return { label: t.label, opened: false };
   }
-  if (!t.url) throw new Error(`"${t.label}" chưa có địa chỉ để mở`);
-  await agent.call('open', { target: t.url });
+  const r = await launch(agent, { target: t.url, focus: t.match });
+  if (r.found) { await sleep(150); return { label: t.label, opened: false }; }
   await sleep(t.openWait);
   return { label: t.label, opened: true };
+}
+
+// Start a program or address and bring its window to the front. With focus, an open window that
+// matches is brought forward instead of starting a second copy. The agent keeps watching for a
+// few seconds after a start, so a slow program still lands in front once its window appears.
+async function launch(agent, args) {
+  try {
+    return await agent.call('launch', args, 12000);
+  } catch (e) {
+    if (/^NOT_FOUND/.test(e.message)) throw new Error(`Không tìm thấy "${args.target}" trên PC. Nhấn giữ nút để sửa đường dẫn.`);
+    throw e;
+  }
+}
+
+function launchMessage(r, label, openedText) {
+  const name = label || (r && r.process) || 'cửa sổ';
+  if (r && r.locked) return { ok: true, message: 'PC đang khóa: mở khóa để thấy ' + name };
+  if (r && r.found) {
+    return r.focused === false
+      ? { ok: false, message: `${name} đang mở nhưng Windows không cho đưa lên trước. Bấm lại một lần nữa.` }
+      : { ok: true, message: 'Đã chuyển sang ' + name, focused: true };
+  }
+  return { ok: true, message: openedText || 'Đang mở ' + name };
 }
 
 async function paste(text, opts, cfg, agent) {
@@ -55,19 +81,11 @@ async function run(action, ctx) {
   const { agent, cfg } = ctx;
   switch (action.type) {
     case 'url':
-      await agent.call('open', { target: action.url });
-      return { ok: true, message: 'Đã mở trang' };
-    case 'app': {
-      if (action.focus) {
-        const r = await agent.call('focus', action.focus);
-        if (r.found) return { ok: true, message: 'Đã chuyển sang ' + (r.process || 'cửa sổ'), focused: true };
-      }
-      await agent.call('open', { target: action.path, args: action.args, cwd: action.cwd });
-      return { ok: true, message: 'Đang mở' };
-    }
+      return launchMessage(await launch(agent, { target: action.url }), ctx.label, 'Đã mở ' + (ctx.label || 'trang'));
+    case 'app':
+      return launchMessage(await launch(agent, { target: action.path, args: action.args, cwd: action.cwd, focus: action.focus }), ctx.label);
     case 'folder':
-      await agent.call('open', { target: 'explorer.exe', args: `"${action.path}"` });
-      return { ok: true, message: 'Đã mở thư mục' };
+      return launchMessage(await launch(agent, { target: 'explorer.exe', args: `"${action.path}"`, hint: '^explorer$' }), ctx.label, 'Đã mở thư mục');
     case 'keys':
       await agent.call('keys', { keys: parseCombo(action.keys).keys });
       return { ok: true, message: parseCombo(action.keys).label };
@@ -77,7 +95,7 @@ async function run(action, ctx) {
     case 'system': {
       if (action.cmd === 'lock') { await agent.call('lock'); return { ok: true, message: 'Đã khóa máy' }; }
       if (action.cmd === 'monitoroff') { await agent.call('monitorOff'); return { ok: true, message: 'Đã tắt màn hình' }; }
-      if (action.cmd === 'settings') { await agent.call('open', { target: 'ms-settings:' }); return { ok: true, message: 'Đã mở Cài đặt' }; }
+      if (action.cmd === 'settings') return launchMessage(await launch(agent, { target: 'ms-settings:', hint: '^(SystemSettings|ApplicationFrameHost)$' }), 'Cài đặt', 'Đã mở Cài đặt');
       const combo = SYSTEM_KEYS[action.cmd];
       if (!combo) throw new Error('Lệnh không hỗ trợ');
       await agent.call('keys', { keys: parseCombo(combo).keys });
@@ -118,4 +136,4 @@ async function sendToAi(target, text, send, ctx) {
   return { ok: true, message: `${send ? 'Đã gửi' : 'Đã dán'} vào ${t.label}` };
 }
 
-module.exports = { run, expand, ensureTarget, sendToAi, MEDIA_KEYS, SYSTEM_KEYS };
+module.exports = { run, expand, ensureTarget, sendToAi, launch, launchMessage, MEDIA_KEYS, SYSTEM_KEYS };

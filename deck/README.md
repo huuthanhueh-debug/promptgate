@@ -38,6 +38,13 @@ Costs are API-equivalent at published prices; subscriptions do not pay them. The
 
 Small 8 to 9 inch tablets (Galaxy Tab A7 Lite and similar) get a compact landscape layout below 1120 CSS px. On Samsung devices set `"browserPackage": "com.android.chrome"` so the deck opens in Chrome rather than Samsung Internet.
 
+## Responsiveness
+
+- A tap focuses the app's open window, or starts the app and brings its window forward as soon as it appears (up to 15 s, so slow starters such as Excel still land in front). Web tiles bring forward the browser window that got the new tab.
+- Each tap wakes a sleeping display. Focus changes escalate only as far as Windows requires.
+- The HTTP connection stays open, `/api/*` bypasses the service worker, and a re-plugged cable reconnects in about a second.
+- Settings → "Đo độ nhạy" measures the cable round trip (usually under 15 ms) and shows the last tap's total and PC time.
+
 ## Security
 
 - The server listens on `127.0.0.1` only; the tablet reaches it through `adb reverse` over the cable.

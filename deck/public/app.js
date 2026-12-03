@@ -27,6 +27,7 @@
   const S = {
     cfg: null, status: null, usage: null, sys: null, fg: {}, ctx: null, hot: [], lunar: null, events: [],
     page: Number(store.get('deck.page')) || 0, edit: false, connected: false, battery: null, range: 'today',
+    rtt: null, lastTap: null,
   };
 
   // ------------------------------------------------------------ formatting
@@ -82,7 +83,7 @@
     } catch (e) {
       if (/mã ghép nối/.test(e.message)) return;
       setConnected(false);
-      setTimeout(boot, 2500);
+      setTimeout(boot, 1200);
     }
   }
   function takeState(d) {
@@ -102,7 +103,7 @@
     on('fg', (f) => { S.fg = f; const c = matchCtx(f); if (c !== S.ctx) { S.ctx = c; renderStrip(); } });
     on('status', (s) => { S.status = s; renderConn(); });
     on('meta', (m) => { if (m.hot) S.hot = m.hot; if (m.events) S.events = m.events; if (m.lunar) S.lunar = m.lunar; renderStrip(); renderEvents(); renderClock(); });
-    es.onopen = () => setConnected(true);
+    es.onopen = () => { setConnected(true); measure(); };
     es.onerror = () => {
       setConnected(false);
       if (++failCount >= 3) { // maybe the key changed; ping decides
@@ -118,6 +119,22 @@
     b.innerHTML = I.svg('plug') + '<span>Mất kết nối với PC. Kiểm tra cáp USB-C và PromptGate Deck trên PC.</span>';
     b.classList.toggle('show', !ok && !!S.cfg);
   }
+
+  // Round trip over the cable, measured with a tiny request. Repeating it every 15 s also keeps
+  // the HTTP connection open, so a tap never waits for a new one to be set up.
+  async function measure() {
+    if (!KEY || document.visibilityState !== 'visible') return null;
+    const t = performance.now();
+    try {
+      const r = await fetch('/api/ping', { cache: 'no-store' });
+      await r.json();
+      const ms = performance.now() - t;
+      S.rtt = S.rtt == null ? ms : S.rtt * 0.7 + ms * 0.3;
+      renderConn();
+      return ms;
+    } catch (_) { return null; }
+  }
+  setInterval(measure, 15000);
 
   function matchCtx(w) {
     if (!S.cfg || !w || !(w.process || w.title)) return null;
@@ -171,10 +188,11 @@
     let txt, cls;
     if (!S.connected) { txt = 'Mất kết nối'; cls = 'bad'; }
     else if (S.status && S.status.agent && !S.status.agent.ready) { txt = 'PC đang khởi động…'; cls = ''; }
-    else if (usb) { txt = 'USB · ' + (usb.model || 'đã nối'); cls = 'ok'; }
+    else if (usb) { txt = 'USB · ' + (usb.model || 'đã nối') + (S.rtt != null ? ' · ' + Math.max(1, Math.round(S.rtt)) + ' ms' : ''); cls = 'ok'; }
     else if (unauth) { txt = 'Bấm "Cho phép" trên máy tính bảng'; cls = ''; }
     else { txt = S.status && S.status.agent && S.status.agent.kind === 'dry-run' ? 'Chế độ thử' : 'Đã nối PC'; cls = 'ok'; }
     el.className = 'conn ' + cls;
+    el.title = txt + (S.rtt != null ? ` · độ trễ ${Math.round(S.rtt)} ms` : '');
     el.innerHTML = `<span class="dot"></span><span class="txt">${esc(txt)}</span>`;
   }
 
@@ -402,8 +420,10 @@
     if (a.type === 'prompt') return openPrompt(t);
     if (!S.connected) { toast('Chưa nối với PC', false); flash(el, false); return; }
     el && el.classList.add('busy');
+    const t0 = performance.now();
     try {
       const r = await api('/api/run', { method: 'POST', body: { id: t.id } });
+      S.lastTap = { label: t.label, total: Math.round(performance.now() - t0), pc: r.ms };
       flash(el, r.ok);
       if (!r.ok) { vibrate([30, 40, 30]); toast(r.message || 'Không chạy được', false); } else if (r.message) toast(r.message, true);
     } catch (e) { flash(el, false); toast(e.message, false); }
@@ -867,7 +887,10 @@
           <div class="row"><span class="n">Trình điều khiển Windows</span><span></span><span class="v">${st.agent ? (st.agent.kind === 'dry-run' ? 'chế độ thử' : st.agent.ready ? 'sẵn sàng' : 'đang khởi động') : '—'}</span></div>
           <div class="row"><span class="n">adb (cáp USB)</span><span></span><span class="v">${st.adb && st.adb.available ? 'có' : st.adb && st.adb.available === false ? 'chưa cài' : '—'}</span></div>
           ${devs.map((d) => `<div class="row"><span class="n">${esc(d.model || d.serial)}</span><span></span><span class="v">${d.state === 'device' ? (d.ready ? 'đã nối' : 'đang nối') : d.state === 'unauthorized' ? 'chờ bấm Cho phép' : esc(d.state)}</span></div>`).join('')}
-        </div></div>
+          <div class="row"><span class="n">Độ trễ qua cáp (đi và về)</span><span></span><span class="v" id="st-rtt">${S.rtt != null ? Math.round(S.rtt) + ' ms' : '—'}</span></div>
+          <div class="row"><span class="n">Lần bấm gần nhất${S.lastTap ? ' · ' + esc(S.lastTap.label) : ''}</span><span></span><span class="v">${S.lastTap ? S.lastTap.total + ' ms' + (S.lastTap.pc != null ? ` <small>PC ${S.lastTap.pc} ms</small>` : '') : '—'}</span></div>
+        </div>
+        <div class="chips" style="margin-top:10px"><button class="chip" id="st-speed">${I.svg('gauge')}Đo độ nhạy</button></div></div>
         <div class="field"><label>Nâng cao · toàn bộ cấu hình (JSON)</label><textarea class="inp" id="st-json" rows="7" style="font-family:monospace;font-size:12.5px">${esc(JSON.stringify(S.cfg, null, 2))}</textarea>
           <div class="chips"><button class="chip" id="st-json-save">${I.svg('save')}Lưu JSON</button><button class="chip" id="st-undo">${I.svg('undo')}Khôi phục bản trước</button><button class="chip" id="st-reset">${I.svg('refresh')}Về mặc định</button></div></div>
       </div></div>`;
@@ -881,6 +904,17 @@
     $('#st-theme', sh.el).addEventListener('click', (e) => { const b = e.target.closest('[data-th]'); if (!b) return; c.theme = b.dataset.th; $$('#st-theme .chip', sh.el).forEach((x) => x.classList.toggle('on', x === b)); S.cfg.theme = c.theme; applyTheme(); });
     $('#st-fs', sh.el).addEventListener('click', () => { const d = document.documentElement; (d.requestFullscreen ? d.requestFullscreen() : Promise.reject()).catch(() => toast('Trình duyệt không cho toàn màn hình', false)); });
     $('#st-reload', sh.el).addEventListener('click', () => location.reload());
+    $('#st-speed', sh.el).addEventListener('click', async (e) => {
+      const b = e.currentTarget; b.disabled = true;
+      const xs = [];
+      for (let i = 0; i < 20; i++) { const ms = await measure(); if (ms != null) xs.push(ms); }
+      b.disabled = false;
+      if (!xs.length) return toast('Chưa đo được: kiểm tra cáp', false);
+      xs.sort((a, c) => a - c);
+      const med = Math.round(xs[xs.length >> 1]); const max = Math.round(xs[xs.length - 1]);
+      $('#st-rtt', sh.el).textContent = med + ' ms';
+      toast(`Độ trễ qua cáp: ${med} ms (chậm nhất ${max} ms). ${med <= 15 ? 'Rất nhạy.' : med <= 40 ? 'Ổn.' : 'Chậm: thử cáp khác hoặc cổng USB khác.'}`, med <= 40);
+    });
     if (deferredInstall) { const b = $('#st-install', sh.el); b.style.display = ''; b.addEventListener('click', () => { deferredInstall.prompt(); deferredInstall = null; b.style.display = 'none'; }); }
     $('[data-x]', sh.el).addEventListener('click', () => { applyTheme(); sh.close(); });
     $('[data-ok]', sh.el).addEventListener('click', async () => {
@@ -921,7 +955,12 @@
   let deferredInstall = null;
   window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstall = e; });
   async function wake() { try { if ('wakeLock' in navigator && document.visibilityState === 'visible') await navigator.wakeLock.request('screen'); } catch (_) { /* not allowed */ } }
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { wake(); renderClock(); } });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    wake(); renderClock();
+    if (KEY && S.cfg && (!es || es.readyState === 2)) connect(); // 2 = closed for good
+    measure();
+  });
   if (navigator.getBattery) {
     navigator.getBattery().then((b) => {
       const upd = () => { S.battery = { level: b.level, charging: b.charging }; renderSys(); };
