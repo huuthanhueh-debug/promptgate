@@ -292,6 +292,7 @@ const a = process.argv.slice(2);
 fs.appendFileSync(process.env.FAKE_ADB_LOG, a.join(' ') + '\\n');
 if (a[0] === 'devices') console.log('List of devices attached\\nR9TAB123 device usb:1-1 product:gta7lite model:SM_T225 device:gta7lite transport_id:3\\n');
 else if (a[0] === 'track-devices') { process.stdout.write('0000'); setInterval(() => {}, 1000); }
+else if (a.includes('pm') && a.includes('path')) { if (process.env.FAKE_ADB_APP) console.log('package:/data/app/com.promptgate.deck/base.apk'); else process.exit(1); }
 else if (a.includes('--list')) console.log('UsbFfs tcp:' + process.env.FAKE_ADB_PORT + ' tcp:' + process.env.FAKE_ADB_PORT);
 `);
   fs.chmodSync(fake, 0o755);
@@ -310,6 +311,10 @@ else if (a.includes('--list')) console.log('UsbFfs tcp:' + process.env.FAKE_ADB_
   check('tablet found, port mapped, screen kept on', /reverse tcp:7788 tcp:7788/.test(a.log) && /svc power stayon usb/.test(a.log) && a.status.devices[0] && a.status.devices[0].ready && a.status.devices[0].model === 'SM T225', a);
   check('no deck page on the tablet → opened once in Chrome, reusing its tab', (a.log.match(/am start/g) || []).length === 1 && /application_id promptgate-deck/.test(a.log) && /-p com\.android\.chrome/.test(a.log), a.log);
   check('plug and unplug are watched live (track-devices)', /^track-devices$/m.test(a.log), a.log);
+  process.env.FAKE_ADB_APP = '1';
+  const app = await runOne('app', false);
+  delete process.env.FAKE_ADB_APP;
+  check('Deck app installed on the tablet → started instead of the browser', /am start -n com\.promptgate\.deck\/\.MainActivity -a android\.intent\.action\.VIEW -d 'http:\/\/localhost:7788\/\?k=k123'/.test(app.log) && !/com\.android\.chrome/.test(app.log), app.log);
   const b = await runOne('reconnect', true);
   check('deck page reconnects by itself → no extra browser tab', /reverse tcp:7788/.test(b.log) && !/am start/.test(b.log), b.log);
 }

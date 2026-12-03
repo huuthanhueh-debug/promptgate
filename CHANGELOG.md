@@ -29,6 +29,11 @@
   - USB: plug and unplug are seen at once (`adb track-devices`); a lost port mapping is restored; a re-plug no longer stacks browser tabs (the open page reconnects, and Chrome reuses its tab).
   - HTTP keep-alive of 10 minutes, no Nagle delay, a 15 s keep-warm ping, 0.8 s reconnect, and `/api/*` routed past the service worker so an idle worker never delays a tap.
   - Settings shows cable round trip and the last tap's total and PC time, with a 20-ping "Đo độ nhạy" test.
+- Android app (`deck/android`, `PromptGate-Deck.apk`):
+  - a full-screen window onto the deck: no address bar, screen kept on, immersive mode, and a "waiting for PC" screen that retries every 1.5 s while the cable is out;
+  - no permission except network; it loads only `127.0.0.1` / `localhost` (plain http allowed for those two only) and refuses every other address;
+  - the server starts the app when it is installed on the tablet (Chrome otherwise); the address with the pairing key is remembered, so the launcher icon works alone;
+  - built with `deck/android/build.sh` from the command-line SDK tools (no Gradle), signed with a local key kept outside the repository.
 - Light on weak tablets (Galaxy Tab A7 Lite class):
   - Lite mode, on by itself when the browser reports 4 GB of RAM or less: flat tiles, no shadows, no looping animations, instant page change on tab tap. Settings → "Chế độ nhẹ" sets Auto, On or Off per device.
   - The tablet redraws a part only when its markup changed; the PC card updates its figures in place; nothing is drawn while the screen is off, and one redraw catches up on return.

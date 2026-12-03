@@ -128,6 +128,13 @@ class AdbWatcher {
     for (let i = 0; i < 16 && !online(); i++) await new Promise((r) => setTimeout(r, 100));
     if (online()) return;
     const url = `http://localhost:${port}/?k=${encodeURIComponent(this.opts.key)}`;
+    // The PromptGate Deck app, when installed on the tablet, is the better window: full screen, no
+    // address bar, and it reconnects on its own. Otherwise use the browser.
+    const pm = await run(this.adb, ['-s', serial, 'shell', 'pm', 'path', APP_ID], 4000);
+    if (pm.ok && pm.out.includes('package:')) {
+      await run(this.adb, ['-s', serial, 'shell', 'am', 'start', '-n', `${APP_ID}/.MainActivity`, '-a', 'android.intent.action.VIEW', '-d', `'${url}'`]);
+      return;
+    }
     // application_id makes Chrome reuse the tab it opened last time instead of adding a new one.
     const args = ['-s', serial, 'shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', `'${url}'`, '--es', 'com.android.browser.application_id', 'promptgate-deck'];
     if (cfg.browserPackage) args.push('-p', cfg.browserPackage);
@@ -135,5 +142,7 @@ class AdbWatcher {
   }
   changed() { try { this.opts.onChange && this.opts.onChange(this.status()); } catch (_) { /* listener errors are not ours */ } }
 }
+
+const APP_ID = 'com.promptgate.deck';
 
 module.exports = { AdbWatcher, findAdb };

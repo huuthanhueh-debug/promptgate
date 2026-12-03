@@ -45,6 +45,10 @@ Small 8 to 9 inch tablets (Galaxy Tab A7 Lite and similar) get a compact landsca
 - The HTTP connection stays open, `/api/*` bypasses the service worker, and a re-plugged cable reconnects in about a second.
 - Settings → "Đo độ nhạy" measures the cable round trip (usually under 15 ms) and shows the last tap's total and PC time.
 
+## Android app
+
+`PromptGate-Deck.apk` (built from `deck/android`, see its README) is a full-screen window onto the same page: no address bar, screen always on, and a waiting screen while the cable is out. Install it once; from then on the PC starts it when you plug in. Without it, the deck opens in the browser as before.
+
 ## Lite mode
 
 Tablets that report 4 GB of RAM or less (the Galaxy Tab A7 Lite reports 2 or 4) switch to lite mode by themselves: flat tiles, no shadows, no looping animations, and a tab tap jumps straight to its page. Settings → "Chế độ nhẹ" sets Auto, On or Off for that device only.

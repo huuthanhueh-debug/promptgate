@@ -68,6 +68,10 @@ Máy Samsung cần [Samsung USB Driver](https://developer.samsung.com/android-us
 | Hiệu năng | Chế độ nhẹ tự bật trên máy này (xem mục dưới). Nếu vẫn thấy giật: Cài đặt của Deck → **Chế độ nhẹ: Bật** |
 | Không tắt màn hình | Deck tự bật "Không khóa màn hình khi sạc" qua adb. Nếu vẫn tắt: Tùy chọn nhà phát triển → **Không khóa màn hình** |
 
+## Ứng dụng Android (tùy chọn)
+
+File `PromptGate-Deck.apk` là một khung toàn màn hình mở đúng trang Deck: không có thanh địa chỉ, màn hình luôn sáng, và hiện "Đang chờ PC…" khi chưa cắm cáp. Cài một lần; từ đó PC tự mở ứng dụng này khi cắm cáp. Chưa cài thì Deck vẫn mở bằng Chrome như cũ. Cách cài và cách tự build: `deck/android/README.md`.
+
 ## Chế độ nhẹ cho máy tính bảng yếu
 
 Máy tính bảng báo từ 4 GB RAM trở xuống (Galaxy Tab A7 Lite báo 2 hoặc 4) tự chuyển sang chế độ nhẹ:
