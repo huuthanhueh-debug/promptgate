@@ -66,6 +66,7 @@ module.exports = {
       id: 'ai', name: 'AI', icon: 'sparkles',
       tiles: [
         T('claude', 'Claude', 'letter:C', 'coral', { type: 'app', path: 'https://claude.ai/new', focus: { title: 'Claude' } }),
+        T('claude-desktop', 'Claude Desktop', 'letter:C', 'coral', { type: 'app', path: '%LOCALAPPDATA%\\AnthropicClaude\\claude.exe', focus: { process: '^claude$' } }),
         T('chatgpt', 'ChatGPT', 'letter:G', 'teal', { type: 'app', path: 'https://chatgpt.com/', focus: { title: 'ChatGPT' } }),
         T('gemini', 'Gemini', 'sparkles', 'blue', { type: 'app', path: 'https://gemini.google.com/app', focus: { title: 'Gemini' } }),
         T('notebooklm', 'NotebookLM', 'book', 'slate', url('https://notebooklm.google.com/')),
