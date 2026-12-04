@@ -1,0 +1,210 @@
+# PromptGate Deck: check every link between the tablet and the PC, repair what can be repaired,
+# and write one report you can paste into a chat.  Run through Kiem-tra.cmd (double-click).
+#
+# ASCII-only on purpose: Windows PowerShell 5.1 reads .ps1 files in the ANSI code page.
+#Requires -Version 5.1
+$ErrorActionPreference = 'Continue'
+$ProgressPreference = 'SilentlyContinue'
+
+$WinDir  = Split-Path -Parent $MyInvocation.MyCommand.Path
+$DeckDir = Split-Path -Parent $WinDir
+$Home_   = Join-Path $env:USERPROFILE '.promptgate-deck'
+$Port    = 7788
+$AppId   = 'com.promptgate.deck'
+$Report  = New-Object System.Collections.ArrayList
+$Problems = New-Object System.Collections.ArrayList
+
+function Line($text, $color) {
+    [void]$Report.Add([string]$text)
+    if ($color) { Write-Host $text -ForegroundColor $color } else { Write-Host $text }
+}
+function Ok($text)   { Line ('  [ok]   ' + $text) 'Green' }
+function Warn($text) { Line ('  [!]    ' + $text) 'Yellow' }
+function Bad($text, $fix) {
+    Line ('  [FAIL] ' + $text) 'Red'
+    if ($fix) { Line ('         -> ' + $fix) 'Red' }
+    [void]$Problems.Add($text)
+}
+function Head($text) { Line ''; Line $text 'Cyan' }
+
+# Run a program and return its output as one string, never throwing.
+function Run-Native($exe, $argList) {
+    try {
+        $out = & $exe @argList 2>&1 | Out-String
+        return $out.Trim()
+    } catch { return 'ERROR: ' + $_.Exception.Message }
+}
+
+function Ping-Deck {
+    try { return Invoke-RestMethod -Uri ('http://127.0.0.1:' + $Port + '/api/ping') -TimeoutSec 3 } catch { return $null }
+}
+
+Line ''
+Line '  PromptGate Deck: connection check' 'Yellow'
+Line ('  ' + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + '   Windows ' + [Environment]::OSVersion.Version.ToString() + '   PowerShell ' + $PSVersionTable.PSVersion.ToString())
+
+# ---------------------------------------------------------------- 1. files
+Head '1. Folder and files'
+Line ('  Deck folder : ' + $DeckDir)
+$serverJs = Join-Path $DeckDir 'server.js'
+if (Test-Path -LiteralPath $serverJs) { Ok 'server.js found' } else { Bad 'server.js is missing' 'Re-extract the whole PromptGate-Deck folder; do not move single files.' }
+if (Test-Path -LiteralPath (Join-Path $DeckDir 'public\index.html')) { Ok 'public\index.html found' } else { Bad 'public\index.html is missing' 'Re-extract the whole folder.' }
+$apk = Get-ChildItem -LiteralPath $DeckDir -Filter '*.apk' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($DeckDir -match '[^\x00-\x7F]') { Warn 'The folder path has non-English characters. If anything fails, move the folder to a simple path such as C:\PromptGate-Deck.' }
+if ($DeckDir -match ' ') { Line '  (the path has spaces: supported, quoted everywhere)' }
+
+# ---------------------------------------------------------------- 2. node
+Head '2. Node.js'
+$node = Get-Command node -ErrorAction SilentlyContinue
+$nodePath = $null
+if ($node) { $nodePath = $node.Source }
+$pathFile = Join-Path $WinDir 'node-path.txt'
+if (-not $nodePath -and (Test-Path -LiteralPath $pathFile)) {
+    $p = (Get-Content -LiteralPath $pathFile -TotalCount 1)
+    if ($p -and (Test-Path -LiteralPath $p)) { $nodePath = $p }
+}
+if (-not $nodePath) {
+    Bad 'Node.js is not installed' 'Install the LTS version from https://nodejs.org, then run Kiem-tra.cmd again.'
+} else {
+    $ver = (Run-Native $nodePath @('-v'))
+    $major = 0
+    try { $major = [int]($ver.TrimStart('v').Split('.')[0]) } catch { }
+    if ($major -ge 18) { Ok ('Node.js ' + $ver + '  (' + $nodePath + ')') }
+    else { Bad ('Node.js ' + $ver + ' is too old (need 18 or newer)') 'Install the LTS version from https://nodejs.org.' }
+    Set-Content -LiteralPath $pathFile -Value $nodePath -Encoding ASCII
+}
+
+# ---------------------------------------------------------------- 3. server
+Head '3. Deck server on this PC'
+$ping = Ping-Deck
+if (-not $ping -and $nodePath -and (Test-Path -LiteralPath $serverJs)) {
+    Line '  Server is not answering. Starting it now ...'
+    $vbs = Join-Path $WinDir 'Start-Deck.vbs'
+    $wscript = Join-Path $env:WINDIR 'System32\wscript.exe'
+    Start-Process -FilePath $wscript -ArgumentList ('"' + $vbs + '"')
+    for ($i = 0; $i -lt 8 -and -not $ping; $i++) { Start-Sleep -Milliseconds 700; $ping = Ping-Deck }
+}
+if ($ping) {
+    Ok ('Server answers on 127.0.0.1:' + $Port + ' (version ' + $ping.version + ')')
+} else {
+    Bad ('Server does not answer on port ' + $Port) 'See the log lines in section 7. Another program may be using port 7788.'
+    $net = Run-Native 'netstat' @('-ano')
+    $hit = ($net -split "`n" | Where-Object { $_ -match (':' + $Port + '\s') } | Select-Object -First 3) -join "`n"
+    if ($hit) { Line '  What holds port 7788:'; Line $hit }
+    # Run the server in the foreground for a moment so the real error shows up.
+    if ($nodePath -and (Test-Path -LiteralPath $serverJs)) {
+        Line '  Trying the server directly to see its error (5 seconds):'
+        $err = Join-Path $env:TEMP 'deck-direct.txt'
+        $proc = Start-Process -FilePath $nodePath -ArgumentList ('"' + $serverJs + '"') -WorkingDirectory $DeckDir -PassThru -WindowStyle Hidden -RedirectStandardError $err -RedirectStandardOutput (Join-Path $env:TEMP 'deck-direct-out.txt')
+        Start-Sleep -Seconds 5
+        $ping = Ping-Deck
+        if ($ping) { Ok 'It started when run directly. The Start-Deck.vbs launcher is the problem; run Cai-dat.cmd again.' }
+        else {
+            if (Test-Path -LiteralPath $err) { Line ((Get-Content -LiteralPath $err -TotalCount 12) -join "`n") }
+            try { if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force } } catch { }
+        }
+    }
+}
+
+# ---------------------------------------------------------------- 4. adb
+Head '4. USB link (adb)'
+$adb = $null
+$local = Join-Path $DeckDir 'tools\platform-tools\adb.exe'
+if (Test-Path -LiteralPath $local) { $adb = $local }
+elseif (Get-Command adb -ErrorAction SilentlyContinue) { $adb = (Get-Command adb).Source }
+if (-not $adb) {
+    Bad 'adb is not installed (this is the tool that talks to the tablet over the cable)' 'Run Cai-dat.cmd while online; it downloads Android platform-tools into deck\tools.'
+} else {
+    Ok ('adb: ' + $adb)
+    [void](Run-Native $adb @('start-server'))
+    $devText = Run-Native $adb @('devices', '-l')
+    Line '  adb devices -l:'
+    foreach ($l in ($devText -split "`n")) { Line ('    ' + $l.TrimEnd()) }
+    $serial = $null
+    $sawAny = $false
+    foreach ($l in ($devText -split "`n")) {
+        if ($l -match '^(\S+)\s+(device|unauthorized|offline|no permissions\S*)\b') {
+            $sawAny = $true
+            if ($Matches[2] -eq 'device' -and -not $serial) { $serial = $Matches[1] }
+            elseif ($Matches[2] -eq 'unauthorized') { Bad ('Tablet ' + $Matches[1] + ' has not allowed this PC') 'Look at the tablet: tap "Allow" on the USB debugging box (tick "Always allow"). Unplug and replug if the box is gone.' }
+            elseif ($Matches[2] -eq 'offline') { Bad ('Tablet ' + $Matches[1] + ' is offline') 'Unplug the cable, turn USB debugging off and on, plug in again.' }
+            else { Bad ('Tablet ' + $Matches[1] + ': ' + $Matches[2]) 'Install the Samsung USB driver on this PC, then replug.' }
+        }
+    }
+    if (-not $sawAny) {
+        Bad 'No tablet is visible over USB' 'Use a data cable (many USB-C cables only charge), plug it straight into the PC (no hub), set the tablet USB mode to "File transfer", and enable Developer options > USB debugging. If Windows Device Manager shows an unknown device, install the Samsung USB driver.'
+    }
+
+    # ------------------------------------------------------------ 5. tablet side
+    if ($serial) {
+        Head '5. Tablet'
+        Ok ('Tablet connected: ' + $serial)
+        $model = (Run-Native $adb @('-s', $serial, 'shell', 'getprop', 'ro.product.model'))
+        $andr  = (Run-Native $adb @('-s', $serial, 'shell', 'getprop', 'ro.build.version.release'))
+        Line ('  Model ' + $model + ', Android ' + $andr)
+
+        $rev = Run-Native $adb @('-s', $serial, 'reverse', ('tcp:' + $Port), ('tcp:' + $Port))
+        $revList = Run-Native $adb @('-s', $serial, 'reverse', '--list')
+        if ($revList -match ('tcp:' + $Port)) { Ok ('Port mapping tablet:' + $Port + ' -> PC:' + $Port + ' is active') }
+        else { Bad 'Port mapping could not be created' ('adb said: ' + $rev) }
+
+        $pm = Run-Native $adb @('-s', $serial, 'shell', 'pm', 'path', $AppId)
+        $appInstalled = $pm -match 'package:'
+        if ($appInstalled) { Ok 'PromptGate Deck app is installed on the tablet' }
+        else {
+            if ($apk) {
+                Warn ('The app is not installed. Installing ' + $apk.FullName + ' ...')
+                $inst = Run-Native $adb @('-s', $serial, 'install', '-r', $apk.FullName)
+                Line ('  ' + $inst)
+                $appInstalled = $inst -match 'Success'
+            } else {
+                Warn 'The app is not installed and no .apk file was found in this folder; the deck will open in Chrome instead.'
+            }
+        }
+
+        $keyFile = Join-Path $Home_ 'key.txt'
+        $key = ''
+        if (Test-Path -LiteralPath $keyFile) { $key = (Get-Content -LiteralPath $keyFile -TotalCount 1).Trim() }
+        if (-not $key) { Warn 'No pairing key yet (the server creates it on first start).' }
+        $url = 'http://localhost:' + $Port + '/?k=' + $key
+
+        # Can the tablet itself reach the deck through the cable?
+        $probe = Run-Native $adb @('-s', $serial, 'shell', "printf 'GET /api/ping HTTP/1.0\r\n\r\n' | nc -w 3 127.0.0.1 $Port")
+        if ($probe -match 'HTTP/1\.[01] 200') { Ok 'The tablet can reach the deck through the cable' }
+        elseif ($probe -match 'not found|inaccessible') { Line '  (this tablet has no nc command, probe skipped)' }
+        else { Warn ('The tablet could not reach the deck. Probe said: ' + ($probe -replace "`r|`n", ' ')) }
+
+        if ($ping) {
+            if ($appInstalled) {
+                $r = Run-Native $adb @('-s', $serial, 'shell', 'am', 'start', '-n', ($AppId + '/.MainActivity'), '-a', 'android.intent.action.VIEW', '-d', ("'" + $url + "'"))
+            } else {
+                $r = Run-Native $adb @('-s', $serial, 'shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', ("'" + $url + "'"))
+            }
+            Line ('  Opening the deck on the tablet: ' + (($r -split "`n" | Select-Object -Last 1)))
+            Ok 'Sent. The tablet should now show the deck.'
+        }
+    }
+}
+
+# ---------------------------------------------------------------- 6. result
+Head '6. Result'
+if ($Problems.Count -eq 0) { Line '  No problem found. If the tablet still shows "waiting for PC", replug the cable once.' 'Green' }
+else { Line ('  ' + $Problems.Count + ' problem(s) found, listed in red above.') 'Red' }
+
+# ---------------------------------------------------------------- 7. log
+Head '7. Deck log (last 15 lines)'
+$logFile = Join-Path $Home_ 'deck.log'
+if (Test-Path -LiteralPath $logFile) { foreach ($l in (Get-Content -LiteralPath $logFile -Tail 15)) { Line ('  ' + $l) } }
+else { Line '  (no log yet: the server has never started on this PC)' }
+
+# ---------------------------------------------------------------- report
+$out = Join-Path $Home_ 'kiem-tra.txt'
+try {
+    if (-not (Test-Path -LiteralPath $Home_)) { New-Item -ItemType Directory -Force -Path $Home_ | Out-Null }
+    # Never put the pairing key in a report that gets pasted somewhere.
+    $safe = $Report | ForEach-Object { $_ -replace '\?k=[0-9A-Fa-f]+', '?k=***' }
+    Set-Content -LiteralPath $out -Value $safe -Encoding UTF8
+    try { Set-Clipboard -Value ($safe -join "`r`n") } catch { }
+    Line ''
+    Line ('  Report saved: ' + $out + '  (also copied to the clipboard; paste it into the chat)') 'Yellow'
+} catch { }

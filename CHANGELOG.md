@@ -34,6 +34,7 @@
   - no permission except network; it loads only `127.0.0.1` / `localhost` (plain http allowed for those two only) and refuses every other address;
   - the server starts the app when it is installed on the tablet (Chrome otherwise); the address with the pairing key is remembered, so the launcher icon works alone;
   - built with `deck/android/build.sh` from the command-line SDK tools (no Gradle), signed with a local key kept outside the repository.
+- `deck\win\Kiem-tra.cmd`: one double-click checks every link (Node.js, server, adb, USB permission, port mapping, app installed, tablet reaches the deck), repairs what it can, and writes a report without the pairing key.
 - Light on weak tablets (Galaxy Tab A7 Lite class):
   - Lite mode, on by itself when the browser reports 4 GB of RAM or less: flat tiles, no shadows, no looping animations, instant page change on tab tap. Settings → "Chế độ nhẹ" sets Auto, On or Off per device.
   - The tablet redraws a part only when its markup changed; the PC card updates its figures in place; nothing is drawn while the screen is off, and one redraw catches up on return.
