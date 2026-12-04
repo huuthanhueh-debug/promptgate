@@ -145,6 +145,10 @@ function throws(fn, re) { try { fn(); return false; } catch (e) { return re ? re
   check('app → one launch call carrying its focus pattern', r.ok && last().op === 'launch' && last().focus.process === '^EXCEL$' && /Excel/.test(r.message), r);
   r = await actions.run({ type: 'folder', path: 'D:\\Work' }, ctx);
   check('folder → explorer, watched as explorer', r.ok && last().op === 'launch' && last().target === 'explorer.exe' && last().hint === '^explorer$');
+  const af = actions.appFocus;
+  check('a program tile with only a title also matches its process (not Chrome or Outlook)', af('%LOCALAPPDATA%\\AnthropicClaude\\claude.exe', { title: 'Claude' }).process === '^claude$' && af('%LOCALAPPDATA%\\AnthropicClaude\\claude.exe', { title: 'Claude' }).title === 'Claude');
+  check('web tile and explicit process patterns are left as set', af('https://claude.ai/new', { title: 'Claude' }).process === undefined && af('excel.exe', { process: '^EXCEL$' }).process === '^EXCEL$');
+  check('file names with regex characters are escaped', af('C:\\a+b\\x.exe', { title: 'x' }).process === '^x$');
   check('launch message: focused window', actions.launchMessage({ found: true, focused: true, process: 'EXCEL' }, 'Excel').message === 'Đã chuyển sang Excel');
   check('launch message: Windows refused focus → not ok', actions.launchMessage({ found: true, focused: false }, 'Excel').ok === false);
   check('launch message: PC locked', /khóa/.test(actions.launchMessage({ found: false, opened: true, locked: true }, 'Zalo').message));

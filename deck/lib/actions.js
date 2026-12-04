@@ -77,13 +77,23 @@ async function paste(text, opts, cfg, agent) {
   await agent.call('paste', { text, enter: !!opts.enter, restore: cfg.restoreClipboard !== false }, 15000);
 }
 
+// A program's tile that names only a window title (say "Claude") would also match any other window
+// with that word in its title: a Chrome tab, an Outlook mail. For a program (an .exe), the process
+// name comes from the file name, so the title is only looked for in that program's windows.
+function appFocus(target, focus) {
+  if (!focus || focus.process || !focus.title) return focus;
+  const m = /([^\\/]+)\.exe$/i.exec(String(target || '').trim());
+  if (!m) return focus; // a web address or a store app: keep the pattern as set
+  return Object.assign({}, focus, { process: '^' + m[1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$' });
+}
+
 async function run(action, ctx) {
   const { agent, cfg } = ctx;
   switch (action.type) {
     case 'url':
       return launchMessage(await launch(agent, { target: action.url }), ctx.label, 'Đã mở ' + (ctx.label || 'trang'));
     case 'app':
-      return launchMessage(await launch(agent, { target: action.path, args: action.args, cwd: action.cwd, focus: action.focus }), ctx.label);
+      return launchMessage(await launch(agent, { target: action.path, args: action.args, cwd: action.cwd, focus: appFocus(action.path, action.focus) }), ctx.label);
     case 'folder':
       return launchMessage(await launch(agent, { target: 'explorer.exe', args: `"${action.path}"`, hint: '^explorer$' }), ctx.label, 'Đã mở thư mục');
     case 'keys':
@@ -136,4 +146,4 @@ async function sendToAi(target, text, send, ctx) {
   return { ok: true, message: `${send ? 'Đã gửi' : 'Đã dán'} vào ${t.label}` };
 }
 
-module.exports = { run, expand, ensureTarget, sendToAi, launch, launchMessage, MEDIA_KEYS, SYSTEM_KEYS };
+module.exports = { run, appFocus, expand, ensureTarget, sendToAi, launch, launchMessage, MEDIA_KEYS, SYSTEM_KEYS };
