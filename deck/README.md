@@ -36,6 +36,8 @@ Costs are API-equivalent at published prices; subscriptions do not pay them. The
 1. Windows: install Node.js 18+ and run `deck\win\Cai-dat.cmd`. The installer fetches adb (Android platform-tools), adds autostart and a desktop icon, then starts the server.
 2. Tablet: enable Developer options, then USB debugging. Plug in the cable and tap Allow. The deck opens by itself; use "Add to Home screen" for fullscreen.
 
+The deck uses port 7790 (7788 belongs to the PromptGate office widget). If another program holds 7790, the deck moves to the next free port by itself and tells the tablet; the port in use is in `%USERPROFILE%\.promptgate-deck\port.txt`.
+
 If the tablet stays on "waiting for PC": double-click `deck\win\Kiem-tra.cmd`. It checks Node.js, the server, adb, the tablet's permission and the port mapping, repairs what it can (starts the server, maps the port, installs the app, opens the deck), and copies a short report to the clipboard.
 
 Small 8 to 9 inch tablets (Galaxy Tab A7 Lite and similar) get a compact landscape layout below 1120 CSS px. On Samsung devices set `"browserPackage": "com.android.chrome"` so the deck opens in Chrome rather than Samsung Internet.

@@ -142,7 +142,7 @@ function normalize(input) {
     owner: str(c.owner, 40),
     theme: ['night', 'day', 'auto'].includes(c.theme) ? c.theme : 'night',
     accent: COLORS.includes(c.accent) ? c.accent : 'gold',
-    port: Number.isInteger(c.port) && c.port > 1023 && c.port < 65536 ? c.port : 7788,
+    port: Number.isInteger(c.port) && c.port > 1023 && c.port < 65536 && c.port !== 7788 ? c.port : 7790, // 7788 belongs to the office widget: older configs move to 7790
     keepAwake: c.keepAwake !== false,
     autoOpenOnConnect: c.autoOpenOnConnect !== false,
     browserPackage: str(c.browserPackage, 100).replace(/[^\w.]/g, ''),

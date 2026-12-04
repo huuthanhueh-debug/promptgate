@@ -88,9 +88,12 @@ Stop-Deck
 Start-Process -FilePath $wscript -ArgumentList ('"' + $Vbs + '"')
 Start-Sleep -Seconds 2
 try {
-    $ping = Invoke-RestMethod -Uri 'http://127.0.0.1:7788/api/ping' -TimeoutSec 5
+    $usedPort = 7790
+    $pf = Join-Path $env:USERPROFILE '.promptgate-deck\port.txt'
+    if (Test-Path $pf) { try { $usedPort = [int](Get-Content $pf -TotalCount 1) } catch { } }
+    $ping = Invoke-RestMethod -Uri ('http://127.0.0.1:' + $usedPort + '/api/ping') -TimeoutSec 5
     if ($ping.ok) { Say "  [ok] Deck dang chay (phien ban $($ping.version))" Green }
-} catch { Say '  [!] Chua thay Deck tra loi o cong 7788. Xem %USERPROFILE%\.promptgate-deck\deck.log' Yellow }
+} catch { Say '  [!] Chua thay Deck tra loi o cong 7790. Xem %USERPROFILE%\.promptgate-deck\deck.log' Yellow }
 
 Say ''
 Say '  Viec con lai tren may tinh bang (lam 1 lan):' Yellow

@@ -28,7 +28,9 @@ const log = (m) => { C.log(m); if (process.env.DECK_VERBOSE) console.log(m); };
 // ------------------------------------------------------------------ state
 let cfg = C.load();
 const KEY = C.key();
-const port = Number(process.env.DECK_PORT) || cfg.port;
+let port = Number(process.env.DECK_PORT) || cfg.port;
+const BASE_PORT = port; // another program may hold it: the server then moves up to 9 ports on, see the error handler
+const PORT_FILE = path.join(C.HOME, 'port.txt'); // the port actually in use, for the checker and --url
 const agent = agentMod.create(log);
 const usage = new UsageTracker(cfg);
 const clients = new Set();
@@ -37,8 +39,12 @@ let sys = null;
 let adb = null;
 let queue = Promise.resolve();
 
-const TABLET_URL = `http://localhost:${port}/?k=${KEY}`;
-if (process.argv.includes('--url')) { console.log(TABLET_URL); process.exit(0); }
+let TABLET_URL = `http://localhost:${port}/?k=${KEY}`;
+if (process.argv.includes('--url')) {
+  let p = port;
+  try { const n = Number(fs.readFileSync(PORT_FILE, 'utf8').trim()); if (!process.env.DECK_PORT && n > 1023 && n < 65536) p = n; } catch (_) { /* never started */ }
+  console.log(`http://localhost:${p}/?k=${KEY}`); process.exit(0);
+}
 
 function openInBrowser(url) {
   const { spawn } = require('child_process');
@@ -332,20 +338,31 @@ function startLoops() {
 
 server.on('error', (e) => {
   if (e.code === 'EADDRINUSE') {
-    // Already running (autostart + a manual start): leave the first one alone.
+    // Busy: our own deck (autostart + a manual start) means leave it alone; another program means
+    // try the next port. The adb mapping and the address handed to the tablet follow the port.
     http.get({ host: '127.0.0.1', port, path: '/api/ping', timeout: 1500 }, (r) => {
       let s = ''; r.on('data', (d) => (s += d)); r.on('end', () => {
-        const mine = /promptgate-deck/.test(s);
-        if (mine && process.argv.includes('--open')) openInBrowser(TABLET_URL);
-        console.log(mine ? `PromptGate Deck đang chạy sẵn ở cổng ${port}.` : `Cổng ${port} đang bị chương trình khác dùng. Đổi "port" trong ${C.FILES.config}.`);
-        process.exit(mine ? 0 : 1);
+        if (/promptgate-deck/.test(s)) {
+          if (process.argv.includes('--open')) openInBrowser(TABLET_URL);
+          console.log(`PromptGate Deck đang chạy sẵn ở cổng ${port}.`);
+          process.exit(0);
+        }
+        nextPort(`port ${port} is held by another program`);
       });
-    }).on('error', () => { console.log(`Cổng ${port} đang bận.`); process.exit(1); });
+    }).on('error', () => nextPort(`port ${port} is busy and silent`));
     return;
   }
   log('server error: ' + e.message);
   throw e;
 });
+
+function nextPort(why) {
+  if (port >= BASE_PORT + 9) { log(`${why}; no free port from ${BASE_PORT} to ${port}, giving up`); console.log(`Cổng ${BASE_PORT} đến ${port} đều bận. Đổi "port" trong ${C.FILES.config}.`); process.exit(1); }
+  port += 1;
+  TABLET_URL = `http://localhost:${port}/?k=${KEY}`;
+  log(`${why}, trying ${port}`);
+  server.listen(port, host, onListening);
+}
 
 // Keep idle connections from the tablet open (the default 5 s closes them between taps, and each
 // new connection has to be set up again through adb), and send small replies without delay.
@@ -354,15 +371,17 @@ server.headersTimeout = 10 * 60000 + 5000;
 server.on('connection', (sock) => sock.setNoDelay(true));
 
 const host = cfg.lan ? '0.0.0.0' : '127.0.0.1';
-server.listen(port, host, () => {
+function onListening() {
   const url = TABLET_URL;
+  try { fs.mkdirSync(C.HOME, { recursive: true }); fs.writeFileSync(PORT_FILE, String(port)); } catch (_) { /* the checker falls back to the default port */ }
   if (process.argv.includes('--open')) openInBrowser(url);
   log(`PromptGate Deck ${VERSION} listening on ${host}:${port} (agent: ${agent.status().kind})`);
   console.log(`PromptGate Deck ${VERSION} đang chạy.`);
   console.log(`  Trên PC (để sửa nút):  ${url}`);
   console.log('  Trên máy tính bảng: cắm cáp USB-C, trang tự mở. Dữ liệu: ' + C.HOME);
   startLoops();
-});
+}
+server.listen(port, host, onListening);
 
 function shutdown() { try { agent.stop(); if (adb) adb.stop(); } catch (_) { /* exiting */ } process.exit(0); }
 process.on('SIGINT', shutdown);

@@ -25,7 +25,7 @@ import android.webkit.WebViewClient;
 public class MainActivity extends Activity implements Runnable {
     private static final String PREFS = "deck";
     private static final String KEY_URL = "url";
-    private static final String DEFAULT_URL = "http://127.0.0.1:7788/";
+    private static final String DEFAULT_URL = "http://127.0.0.1:7790/";
     static final long RETRY_MS = 1500;
 
     WebView web;

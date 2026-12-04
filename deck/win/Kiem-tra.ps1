@@ -9,7 +9,9 @@ $ProgressPreference = 'SilentlyContinue'
 $WinDir  = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DeckDir = Split-Path -Parent $WinDir
 $Home_   = Join-Path $env:USERPROFILE '.promptgate-deck'
-$Port    = 7788
+$Port    = 7790   # the deck's own port; 7788 belongs to the TQC office widget
+# The server writes the port it really uses; fall back to config.json, then the default.
+try { $n = [int](Get-Content -LiteralPath (Join-Path $Home_ 'port.txt') -TotalCount 1 -ErrorAction Stop); if ($n -gt 1023 -and $n -lt 65536) { $Port = $n } } catch { }
 $AppId   = 'com.promptgate.deck'
 $oldPort = $null
 $isDeck  = $false
@@ -139,9 +141,9 @@ if (-not $ping) {
     }
 
     if (-not $ping -and $holder -and -not $isDeck) {
-        # Someone else's program owns 7788. Do not kill it: move the deck to a free port instead.
+        # Someone else's program owns this port. Do not kill it: move the deck to a free port instead.
         $alt = $null
-        foreach ($cand in 7790..7799) { if (-not (Get-PortHolder $cand)) { $alt = $cand; break } }
+        foreach ($cand in 7791..7799) { if (-not (Get-PortHolder $cand)) { $alt = $cand; break } }
         if ($alt) {
             Warn ('Another program uses port ' + $Port + '. Moving the deck to port ' + $alt + ' (saved in config.json).')
             $cfgFile = Join-Path $Home_ 'config.json'
@@ -155,14 +157,14 @@ if (-not $ping) {
             $Port = $alt
             $ping = Start-DeckServer
         } else {
-            Bad 'Ports 7788 and 7790-7799 are all taken' 'Close the program holding port 7788 (see above) or tell me its name.'
+            Bad 'Ports 7790 to 7799 are all taken' 'Tell me which programs hold them (see above).'
         }
     }
 }
 
 if ($ping) {
     Ok ('Server answers on 127.0.0.1:' + $Port + ' (version ' + $ping.version + ')')
-    if ($Port -ne 7788) { Warn ('The deck now runs on port ' + $Port + ' instead of 7788. The tablet is told the new address below.') }
+    if ($Port -ne 7790) { Warn ('The deck runs on port ' + $Port + ' (7790 was busy). The tablet is told the right address below.') }
 } else {
     Bad ('Deck server does not answer on port ' + $Port) 'See the lines above and the log in section 7.'
     if ($nodePath -and (Test-Path -LiteralPath $serverJs)) {

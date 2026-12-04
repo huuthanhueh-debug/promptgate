@@ -118,6 +118,7 @@ function throws(fn, re) { try { fn(); return false; } catch (e) { return re ? re
   for (const p of def.pages) for (const tl of p.tiles) { if (ids.has(tl.id)) dup = true; ids.add(tl.id); }
   check('default tile ids are unique', !dup);
   const bad = (mut) => { const c = JSON.parse(JSON.stringify(def)); mut(c); return c; };
+  check('own port 7790; 7788 is left to the office widget, older configs move off it', def.port === 7790 && C.normalize(bad((c) => { c.port = 7788; })).port === 7790 && C.normalize(bad((c) => { c.port = 7791; })).port === 7791 && C.normalize(bad((c) => { c.port = 80; })).port === 7790);
   check('javascript: URL rejected', throws(() => C.normalize(bad((c) => { c.pages[0].tiles[0].action = { type: 'url', url: 'javascript:alert(1)' }; }))));
   check('unknown action type rejected', throws(() => C.normalize(bad((c) => { c.pages[0].tiles[0].action = { type: 'shell', cmd: 'rm' }; }))));
   check('invalid key combo rejected', throws(() => C.normalize(bad((c) => { c.pages[0].tiles[0].action = { type: 'keys', keys: 'Ctrl+Nope' }; }))));
@@ -177,6 +178,7 @@ function throws(fn, re) { try { fn(); return false; } catch (e) { return re ? re
 
   console.log('server end to end');
   await serverTests(home);
+  await busyPortTest(home);
 
   if (process.platform === 'win32') {
     console.log('windows agent');
@@ -205,6 +207,34 @@ function req(port, method, p, opts) {
     if (body) r.write(body);
     r.end();
   });
+}
+
+// Another program already holds the port: the deck must move up to the next free one, say where it
+// is (port.txt) and leave the other program alone. A second deck start must not start a third.
+async function busyPortTest(home) {
+  const dh = path.join(TMP, 'busy-home');
+  const base = 19000 + Math.floor(Math.random() * 800);
+  const other = require('http').createServer((q, r) => { r.writeHead(404); r.end('not the deck'); });
+  await new Promise((r) => other.listen(base, '127.0.0.1', r));
+  const env = Object.assign({}, process.env, { HOME: home, USERPROFILE: home, DECK_HOME: dh, DECK_DRY_RUN: '1', DECK_NO_ADB: '1', DECK_PORT: String(base) });
+  const run = () => { const c = spawn(process.execPath, [path.join(ROOT, 'deck', 'server.js')], { env, stdio: ['ignore', 'pipe', 'pipe'] }); c.out = ''; c.stdout.on('data', (d) => { c.out += d; }); c.stderr.on('data', (d) => { c.out += d; }); return c; };
+  const a = run();
+  let b = null;
+  try {
+    const portFile = path.join(dh, 'port.txt');
+    for (let i = 0; i < 60 && !fs.existsSync(portFile); i++) await new Promise((r) => setTimeout(r, 100));
+    const used = fs.existsSync(portFile) ? Number(fs.readFileSync(portFile, 'utf8')) : 0;
+    const ping = used ? await req(used, 'GET', '/api/ping') : { status: 0, json: null };
+    check('port held by another program → deck moves to the next free port', used === base + 1 && ping.status === 200 && ping.json.app === 'promptgate-deck', { used, base });
+    const log = fs.existsSync(path.join(dh, 'deck.log')) ? fs.readFileSync(path.join(dh, 'deck.log'), 'utf8') : '';
+    check('the move is logged', /held by another program, trying/.test(log), log);
+    check('--url prints the port really in use', /localhost:(\d+)\//.exec(require('child_process').execFileSync(process.execPath, [path.join(ROOT, 'deck', 'server.js'), '--url'], { env: Object.assign({}, env, { DECK_PORT: '' }) }).toString())[1] == String(used));
+    b = run(); // a second start while ours runs: it must see the first deck and exit
+    const code = await new Promise((r) => { const t = setTimeout(() => r('still running'), 5000); b.on('exit', (c) => { clearTimeout(t); r(c); }); });
+    check('second start finds the running deck and exits quietly', code === 0 && /đang chạy sẵn/.test(b.out), { code, out: b.out });
+  } finally {
+    a.kill(); if (b) b.kill(); other.close();
+  }
 }
 
 async function serverTests(home) {

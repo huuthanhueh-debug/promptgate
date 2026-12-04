@@ -30,7 +30,7 @@ module.exports = {
   owner: '',
   theme: 'night',
   accent: 'gold',
-  port: 7788,
+  port: 7790, // 7788 is taken by the PromptGate office widget (TQC)
   keepAwake: true,
   autoOpenOnConnect: true,
   browserPackage: '',
