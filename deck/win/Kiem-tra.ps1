@@ -11,6 +11,8 @@ $DeckDir = Split-Path -Parent $WinDir
 $Home_   = Join-Path $env:USERPROFILE '.promptgate-deck'
 $Port    = 7788
 $AppId   = 'com.promptgate.deck'
+$oldPort = $null
+$isDeck  = $false
 # Talk to 127.0.0.1 directly, never through a Windows or VPN proxy.
 [System.Net.WebRequest]::DefaultWebProxy = $null
 $Report  = New-Object System.Collections.ArrayList
@@ -84,34 +86,85 @@ if (-not $nodePath) {
 
 # ---------------------------------------------------------------- 3. server
 Head '3. Deck server on this PC'
+$vbs = Join-Path $WinDir 'Start-Deck.vbs'
+$wscript = Join-Path $env:WINDIR 'System32\wscript.exe'
+
+function Start-DeckServer {
+    Start-Process -FilePath $wscript -ArgumentList ('"' + $vbs + '"')
+    $r = $null
+    for ($i = 0; $i -lt 10 -and -not $r; $i++) { Start-Sleep -Milliseconds 700; $r = Ping-Deck }
+    return $r
+}
+
+# Who is listening on a port: @{ Pid; Name; Path; Cmd } or $null
+function Get-PortHolder($port) {
+    $net = Run-Native 'netstat' @('-ano')
+    foreach ($l in ($net -split "`n")) {
+        if ($l -match ('127\.0\.0\.1:' + $port + '\s.*LISTENING\s+(\d+)') -or $l -match ('0\.0\.0\.0:' + $port + '\s.*LISTENING\s+(\d+)') -or $l -match ('\[::\]:' + $port + '\s.*LISTENING\s+(\d+)')) {
+            $procId = [int]$Matches[1]
+            $h = @{ Pid = $procId; Name = '?'; Path = ''; Cmd = '' }
+            $gp = Get-Process -Id $procId -ErrorAction SilentlyContinue
+            if ($gp) { $h.Name = $gp.ProcessName; try { $h.Path = $gp.Path } catch { } }
+            try {
+                $ci = Get-CimInstance Win32_Process -Filter ('ProcessId = ' + $procId) -ErrorAction Stop
+                if ($ci -and $ci.CommandLine) { $h.Cmd = $ci.CommandLine }
+            } catch { }
+            return $h
+        }
+    }
+    return $null
+}
+
 $ping = Ping-Deck
 if (-not $ping -and $nodePath -and (Test-Path -LiteralPath $serverJs)) {
     Line '  Server is not answering. Starting it now ...'
-    $vbs = Join-Path $WinDir 'Start-Deck.vbs'
-    $wscript = Join-Path $env:WINDIR 'System32\wscript.exe'
-    Start-Process -FilePath $wscript -ArgumentList ('"' + $vbs + '"')
-    for ($i = 0; $i -lt 8 -and -not $ping; $i++) { Start-Sleep -Milliseconds 700; $ping = Ping-Deck }
+    $ping = Start-DeckServer
 }
-if ($ping) {
-    Ok ('Server answers on 127.0.0.1:' + $Port + ' (version ' + $ping.version + ')')
-} else {
-    Bad ('Server does not answer on port ' + $Port) 'See below: usually another program is holding port 7788.'
-    Line ('  Reason: ' + $script:PingErr)
-    $net = Run-Native 'netstat' @('-ano')
-    $hit = ($net -split "`n" | Where-Object { $_ -match (':' + $Port + '\s') } | Select-Object -First 3) -join "`n"
-    if ($hit) { Line '  What holds port 7788:'; Line $hit }
-    foreach ($l in ($net -split "`n")) {
-        if ($l -match (':' + $Port + '\s.*LISTENING\s+(\d+)')) {
-            $holder = Get-Process -Id ([int]$Matches[1]) -ErrorAction SilentlyContinue
-            if ($holder) {
-                $hp = ''
-                try { $hp = $holder.Path } catch { }
-                Line ('  Port ' + $Port + ' is held by: ' + $holder.ProcessName + ' (PID ' + $holder.Id + ') ' + $hp) 'Yellow'
-            }
-            break
+
+if (-not $ping) {
+    Line ('  Port ' + $Port + ' did not give a deck answer. Reason: ' + $script:PingErr) 'Yellow'
+    $holder = Get-PortHolder $Port
+    if ($holder) {
+        Line ('  Port ' + $Port + ' is held by: ' + $holder.Name + ' (PID ' + $holder.Pid + ') ' + $holder.Path) 'Yellow'
+        if ($holder.Cmd) { Line ('  Its command line: ' + $holder.Cmd) 'Yellow' }
+
+        # Our own deck, stuck or from an older copy of the folder: stop it and start the right one.
+        $isDeck = ($holder.Name -eq 'node') -and ($holder.Cmd -match 'server\.js') -and ($holder.Cmd -match '(?i)deck')
+        if ($isDeck) {
+            Warn 'That looks like an old or stuck PromptGate Deck. Stopping it and starting the current one.'
+            try { Stop-Process -Id $holder.Pid -Force -ErrorAction Stop } catch { Line ('  Could not stop it: ' + $_.Exception.Message) }
+            Start-Sleep -Seconds 1
+            $ping = Start-DeckServer
         }
     }
-    # Run the server in the foreground for a moment so the real error shows up.
+
+    if (-not $ping -and $holder -and -not $isDeck) {
+        # Someone else's program owns 7788. Do not kill it: move the deck to a free port instead.
+        $alt = $null
+        foreach ($cand in 7790..7799) { if (-not (Get-PortHolder $cand)) { $alt = $cand; break } }
+        if ($alt) {
+            Warn ('Another program uses port ' + $Port + '. Moving the deck to port ' + $alt + ' (saved in config.json).')
+            $cfgFile = Join-Path $Home_ 'config.json'
+            $tmpJs = Join-Path $env:TEMP 'deck-setport.js'
+            $js = "const fs=require('fs');const f=process.argv[2];let c={};try{c=JSON.parse(fs.readFileSync(f,'utf8'))}catch(e){}c.port=Number(process.argv[3]);fs.writeFileSync(f,JSON.stringify(c,null,2));console.log('port set to '+c.port);"
+            Set-Content -LiteralPath $tmpJs -Value $js -Encoding ASCII
+            if (-not (Test-Path -LiteralPath $Home_)) { New-Item -ItemType Directory -Force -Path $Home_ | Out-Null }
+            $setOut = Run-Native $nodePath @($tmpJs, $cfgFile, [string]$alt)
+            Line ('  ' + $setOut)
+            $oldPort = $Port
+            $Port = $alt
+            $ping = Start-DeckServer
+        } else {
+            Bad 'Ports 7788 and 7790-7799 are all taken' 'Close the program holding port 7788 (see above) or tell me its name.'
+        }
+    }
+}
+
+if ($ping) {
+    Ok ('Server answers on 127.0.0.1:' + $Port + ' (version ' + $ping.version + ')')
+    if ($Port -ne 7788) { Warn ('The deck now runs on port ' + $Port + ' instead of 7788. The tablet is told the new address below.') }
+} else {
+    Bad ('Deck server does not answer on port ' + $Port) 'See the lines above and the log in section 7.'
     if ($nodePath -and (Test-Path -LiteralPath $serverJs)) {
         Line '  Trying the server directly to see its error (5 seconds):'
         $err = Join-Path $env:TEMP 'deck-direct.txt'
@@ -165,6 +218,7 @@ if (-not $adb) {
         $andr  = (Run-Native $adb @('-s', $serial, 'shell', 'getprop', 'ro.build.version.release'))
         Line ('  Model ' + $model + ', Android ' + $andr)
 
+        if ($oldPort -and $oldPort -ne $Port) { [void](Run-Native $adb @('-s', $serial, 'reverse', '--remove', ('tcp:' + $oldPort))) }
         $rev = Run-Native $adb @('-s', $serial, 'reverse', ('tcp:' + $Port), ('tcp:' + $Port))
         $revList = Run-Native $adb @('-s', $serial, 'reverse', '--list')
         if ($revList -match ('tcp:' + $Port)) { Ok ('Port mapping tablet:' + $Port + ' -> PC:' + $Port + ' is active') }
