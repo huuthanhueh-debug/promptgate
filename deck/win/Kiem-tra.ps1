@@ -11,6 +11,8 @@ $DeckDir = Split-Path -Parent $WinDir
 $Home_   = Join-Path $env:USERPROFILE '.promptgate-deck'
 $Port    = 7788
 $AppId   = 'com.promptgate.deck'
+# Talk to 127.0.0.1 directly, never through a Windows or VPN proxy.
+[System.Net.WebRequest]::DefaultWebProxy = $null
 $Report  = New-Object System.Collections.ArrayList
 $Problems = New-Object System.Collections.ArrayList
 
@@ -35,8 +37,14 @@ function Run-Native($exe, $argList) {
     } catch { return 'ERROR: ' + $_.Exception.Message }
 }
 
+$script:PingErr = ''
 function Ping-Deck {
-    try { return Invoke-RestMethod -Uri ('http://127.0.0.1:' + $Port + '/api/ping') -TimeoutSec 3 } catch { return $null }
+    try {
+        $r = Invoke-RestMethod -Uri ('http://127.0.0.1:' + $Port + '/api/ping') -TimeoutSec 3
+        if ($r -and $r.app -eq 'promptgate-deck') { return $r }
+        $script:PingErr = 'something answered, but it is not PromptGate Deck: ' + (([string]$r) -replace '\s+', ' ').Substring(0, [Math]::Min(120, ([string]$r).Length))
+        return $null
+    } catch { $script:PingErr = $_.Exception.Message; return $null }
 }
 
 Line ''
@@ -87,10 +95,22 @@ if (-not $ping -and $nodePath -and (Test-Path -LiteralPath $serverJs)) {
 if ($ping) {
     Ok ('Server answers on 127.0.0.1:' + $Port + ' (version ' + $ping.version + ')')
 } else {
-    Bad ('Server does not answer on port ' + $Port) 'See the log lines in section 7. Another program may be using port 7788.'
+    Bad ('Server does not answer on port ' + $Port) 'See below: usually another program is holding port 7788.'
+    Line ('  Reason: ' + $script:PingErr)
     $net = Run-Native 'netstat' @('-ano')
     $hit = ($net -split "`n" | Where-Object { $_ -match (':' + $Port + '\s') } | Select-Object -First 3) -join "`n"
     if ($hit) { Line '  What holds port 7788:'; Line $hit }
+    foreach ($l in ($net -split "`n")) {
+        if ($l -match (':' + $Port + '\s.*LISTENING\s+(\d+)')) {
+            $holder = Get-Process -Id ([int]$Matches[1]) -ErrorAction SilentlyContinue
+            if ($holder) {
+                $hp = ''
+                try { $hp = $holder.Path } catch { }
+                Line ('  Port ' + $Port + ' is held by: ' + $holder.ProcessName + ' (PID ' + $holder.Id + ') ' + $hp) 'Yellow'
+            }
+            break
+        }
+    }
     # Run the server in the foreground for a moment so the real error shows up.
     if ($nodePath -and (Test-Path -LiteralPath $serverJs)) {
         Line '  Trying the server directly to see its error (5 seconds):'
@@ -100,7 +120,9 @@ if ($ping) {
         $ping = Ping-Deck
         if ($ping) { Ok 'It started when run directly. The Start-Deck.vbs launcher is the problem; run Cai-dat.cmd again.' }
         else {
-            if (Test-Path -LiteralPath $err) { Line ((Get-Content -LiteralPath $err -TotalCount 12) -join "`n") }
+            foreach ($f in @((Join-Path $env:TEMP 'deck-direct-out.txt'), $err)) {
+                if (Test-Path -LiteralPath $f) { foreach ($t in (Get-Content -LiteralPath $f -TotalCount 12)) { Line ('    ' + $t) } }
+            }
             try { if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force } } catch { }
         }
     }
