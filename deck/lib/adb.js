@@ -35,6 +35,9 @@ class AdbWatcher {
     this.tracker = null; this.stopped = false; this.lastVerify = Date.now();
     this.lastSeenOnline = Date.now(); // last moment a tablet had the deck page open
     this.pollMs = opts.pollMs || 5000;
+    this.verifyMs = opts.verifyMs || 10000;       // is the port mapping still there?
+    this.healAfterMs = opts.healAfterMs || 4000;    // a device stuck offline this long gets nudged
+    this.lastTick = Date.now();                    // a big gap between ticks means the PC slept
     this.keepGraceMs = opts.keepGraceMs || 8000;  // a tablet that just reconnects by itself needs no help
     this.keepEveryMs = opts.keepEveryMs || 20000; // never reopen more often than this
   }
@@ -58,6 +61,7 @@ class AdbWatcher {
     const ended = (failed) => {
       if (this.tracker !== p) return;
       this.tracker = null;
+      if (this.stopped) return;
       // The adb server went away (restart, another tool): its port mappings went with it.
       for (const d of this.devices.values()) d.ready = false;
       if (!this.stopped) setTimeout(() => this.track(), failed || this.available === false ? 15000 : 1500);
@@ -66,7 +70,7 @@ class AdbWatcher {
     p.on('exit', () => ended(false));
   }
   status() {
-    return { available: this.available, adb: this.adb, devices: [...this.devices.entries()].map(([serial, d]) => ({ serial, state: d.state, model: d.model, ready: d.ready, error: d.error })) };
+    return { available: this.available, adb: this.adb, devices: [...this.devices.entries()].map(([serial, d]) => ({ serial, state: d.state, model: d.model, ready: d.ready, error: d.error, app: d.app || null, readyAt: d.readyAt || null, lastOpen: d.lastOpen || null })) };
   }
   async tick() {
     if (this.busy) { this.again = true; return; }
@@ -81,6 +85,13 @@ class AdbWatcher {
         return;
       }
       if (this.available !== true) { this.available = true; this.changed(); }
+      // The timer did not run for a while: the PC slept. Sockets and mappings from before are not
+      // to be trusted, so map everything again and let the tablet page reconnect.
+      const gap = Date.now() - this.lastTick; this.lastTick = Date.now();
+      if (gap > this.pollMs * 4 + 8000) {
+        this.opts.log(`PC resumed after ${Math.round(gap / 1000)} s: mapping the tablet again`);
+        for (const d of this.devices.values()) { d.ready = false; d.badSince = 0; }
+      }
       const seen = new Set();
       for (const line of r.out.split(/\r?\n/).slice(1)) {
         const m = /^(\S+)\s+(device|unauthorized|offline|recovery|sideload|no permissions.*?)\b(.*)$/.exec(line.trim());
@@ -91,11 +102,12 @@ class AdbWatcher {
         seen.add(serial);
         let d = this.devices.get(serial);
         if (!d) { d = { state, model: model.replace(/_/g, ' '), ready: false, error: null }; this.devices.set(serial, d); this.changed(); }
-        if (d.state !== state) { d.state = state; d.ready = false; this.changed(); }
+        if (d.state !== state) { d.state = state; d.ready = false; d.badSince = 0; this.changed(); }
         if (state === 'device' && !d.ready) await this.prepare(serial, d);
+        else if (state !== 'device') await this.heal(serial, d, state);
       }
       for (const s of [...this.devices.keys()]) if (!seen.has(s)) { this.devices.delete(s); this.opts.log('tablet disconnected: ' + s); this.changed(); }
-      if (Date.now() - this.lastVerify > 30000) { this.lastVerify = Date.now(); await this.verify(); }
+      if (Date.now() - this.lastVerify > this.verifyMs) { this.lastVerify = Date.now(); await this.verify(); }
       this.keep();
     } finally {
       this.busy = false;
@@ -120,13 +132,58 @@ class AdbWatcher {
       this.openDeck(serial, cfg, String(this.opts.port));
     }
   }
+  // A tablet that shows up as offline (the usual state after the PC sleeps) or that stops answering
+  // is brought back without anyone touching the cable: first `adb reconnect offline`, then a fresh
+  // adb server. Only an unauthorized tablet needs a person (one tap on "Allow").
+  async heal(serial, d, state) {
+    const now = Date.now();
+    if (state === 'unauthorized') {
+      if (!d.notified) { d.notified = true; this.opts.log('tablet ' + serial + ' has not allowed this PC: tap "Allow" on the tablet'); }
+      return;
+    }
+    d.notified = false;
+    if (!d.badSince) d.badSince = now;
+    const bad = now - d.badSince;
+    if (bad < this.healAfterMs) return;
+    d.healStep = d.healStep || 0;
+    if (now - (d.healAt || 0) < this.healAfterMs) return;
+    d.healAt = now;
+    if (d.healStep === 0) {
+      d.healStep = 1; this.opts.log(`tablet ${serial} is ${state}: adb reconnect`);
+      await run(this.adb, ['reconnect', 'offline'], 8000);
+    } else if (d.healStep === 1) {
+      d.healStep = 2; this.opts.log(`tablet ${serial} still ${state}: restarting the adb server`);
+      await this.restartServer();
+      d.healAt = Date.now() + 26000; // give it 30 s before anything more drastic
+    } else if (d.healStep === 2) {
+      d.healStep = 3; this.opts.log(`tablet ${serial} still ${state}: trying again from the start`);
+      await run(this.adb, ['reconnect'], 8000);
+      d.healStep = 0; // keep cycling, slowly: a cable that comes back is picked up either way
+    }
+  }
+  async restartServer() {
+    await run(this.adb, ['kill-server'], 8000);
+    await run(this.adb, ['start-server'], 15000);
+    if (this.tracker) { try { this.tracker.kill(); } catch (_) { /* gone */ } }
+  }
   // Another tool (Android Studio, scrcpy, `adb reverse --remove-all`) can drop the port mapping
-  // while the cable stays in. Check now and then, and map it again.
+  // while the cable stays in, and a tablet can stop answering without leaving the list. Check
+  // often; a missing mapping is restored, and a tablet that fails twice in a row is nudged.
   async verify() {
     for (const [serial, d] of this.devices) {
       if (d.state !== 'device' || !d.ready) continue;
       const r = await run(this.adb, ['-s', serial, 'reverse', '--list'], 4000);
-      if (r.ok && !r.out.includes(`tcp:${this.opts.port}`)) {
+      if (!r.ok) {
+        d.failed = (d.failed || 0) + 1;
+        if (d.failed >= 2) {
+          this.opts.log('tablet ' + serial + ' does not answer: ' + r.err.trim().slice(0, 120));
+          d.failed = 0; d.ready = false; d.badSince = Date.now() - this.healAfterMs; d.healStep = 0;
+          await this.heal(serial, d, 'unresponsive');
+        }
+        continue;
+      }
+      d.failed = 0;
+      if (!r.out.includes(`tcp:${this.opts.port}`)) {
         this.opts.log('port mapping lost, restoring: ' + serial);
         d.ready = false;
         await this.prepare(serial, d, true);
@@ -137,15 +194,43 @@ class AdbWatcher {
     const cfg = this.opts.cfg();
     const port = String(this.opts.port);
     const rev = await run(this.adb, ['-s', serial, 'reverse', `tcp:${port}`, `tcp:${port}`]);
-    if (!rev.ok) { d.error = 'adb reverse: ' + rev.err.trim().slice(0, 160); this.changed(); return; }
-    d.ready = true; d.error = null;
+    if (!rev.ok) {
+      d.error = 'adb reverse: ' + rev.err.trim().slice(0, 160); this.changed();
+      d.prepFail = (d.prepFail || 0) + 1;
+      if (d.prepFail >= 3) { d.prepFail = 0; d.badSince = d.badSince || Date.now() - this.healAfterMs; await this.heal(serial, d, 'unresponsive'); }
+      return;
+    }
+    d.prepFail = 0;
+    d.ready = true; d.error = null; d.badSince = 0; d.healStep = 0; d.failed = 0; d.readyAt = Date.now();
     this.opts.log(`tablet ready: ${serial} ${d.model}`);
     this.changed();
     if (cfg.keepAwake) await run(this.adb, ['-s', serial, 'shell', 'svc', 'power', 'stayon', 'usb']);
     // Android drops a PC's USB debugging approval after 7 days without use; 0 switches that timeout off
     // (the "Disable adb authorization timeout" switch in Developer options).
     if (cfg.keepAuthorized && !d.authSet) { d.authSet = true; await run(this.adb, ['-s', serial, 'shell', 'settings', 'put', 'global', 'adb_allowed_connection_time', '0']); }
+    if (!quiet) await this.ensureApp(serial, d, cfg);
     if (cfg.autoOpenOnConnect && !quiet) { d.lastOpen = Date.now(); this.openDeck(serial, cfg, port); }
+  }
+  // The deck app ships next to the server (deck/app). When the tablet has none, or an older one,
+  // install it over the cable, once per run, so nobody has to copy an APK by hand.
+  async ensureApp(serial, d, cfg) {
+    if (cfg.installApp === false || d.installTried) return;
+    const bundled = bundledApp(this.opts.appDir);
+    if (!bundled) return;
+    const pm = await run(this.adb, ['-s', serial, 'shell', 'pm', 'path', APP_ID], 5000);
+    let have = 0;
+    if (pm.ok && pm.out.includes('package:')) {
+      const dump = await run(this.adb, ['-s', serial, 'shell', 'dumpsys', 'package', APP_ID], 8000);
+      have = Number((/versionCode=(\d+)/.exec(dump.out) || [])[1]) || 1;
+      d.app = 'installed';
+    } else d.app = 'missing';
+    if (have >= bundled.version) return;
+    d.installTried = true;
+    this.opts.log(`installing the deck app on ${serial} (${have ? 'version ' + have + ' → ' + bundled.version : 'not installed'})`);
+    const r = await run(this.adb, ['-s', serial, 'install', '-r', bundled.apk], 90000);
+    const ok = r.ok && /Success/i.test(r.out);
+    this.opts.log(ok ? 'deck app installed' : 'deck app install failed: ' + (r.out + r.err).trim().replace(/\s+/g, ' ').slice(0, 200));
+    d.app = ok ? 'installed' : 'install-failed';
   }
   // A deck page left open on the tablet reconnects by itself within a second of the mapping coming
   // back; opening it again would only stack another browser tab. Wait briefly, open if nothing came.
@@ -171,4 +256,15 @@ class AdbWatcher {
 
 const APP_ID = 'com.promptgate.deck';
 
-module.exports = { AdbWatcher, findAdb };
+// deck/app/PromptGate-Deck.apk plus version.txt (its versionCode), when the package carries them.
+function bundledApp(dir) {
+  const base = dir || path.join(__dirname, '..', 'app');
+  try {
+    const apk = path.join(base, 'PromptGate-Deck.apk');
+    if (!fs.statSync(apk).isFile()) return null;
+    const version = Number(fs.readFileSync(path.join(base, 'version.txt'), 'utf8').trim());
+    return version > 0 ? { apk, version } : null;
+  } catch (_) { return null; }
+}
+
+module.exports = { AdbWatcher, findAdb, bundledApp };

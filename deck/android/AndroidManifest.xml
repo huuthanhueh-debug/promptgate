@@ -3,8 +3,8 @@
      (adb reverse). The app asks for no permission and talks only to 127.0.0.1 / localhost. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.promptgate.deck"
-    android:versionCode="1"
-    android:versionName="1.0.0">
+    android:versionCode="2"
+    android:versionName="1.1.0">
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
     <!-- Needed to reach the PC through the cable (127.0.0.1) and for the favicons of "LOGO" buttons. -->
     <uses-permission android:name="android.permission.INTERNET" />

@@ -35,6 +35,7 @@ module.exports = {
   autoOpenOnConnect: true,
   keepOpen: true,
   keepAuthorized: true,
+  installApp: true,
   browserPackage: '',
   lan: false,
   restoreClipboard: true,

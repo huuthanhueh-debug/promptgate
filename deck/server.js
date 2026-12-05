@@ -112,6 +112,22 @@ function upcoming() {
   }).filter(Boolean).sort((a, b) => a.days - b.days).slice(0, 4);
 }
 
+const BOOT = Date.now();
+// What an outside check needs, and nothing private: no key, no serial number, no paths.
+function health() {
+  const st = adb ? adb.status() : { available: null, devices: [] };
+  const now = Date.now();
+  const ago = (t) => (t ? Math.round((now - t) / 1000) : null);
+  const tablets = [...clients].filter((c) => c.tablet).length;
+  return {
+    ok: true, app: 'promptgate-deck', version: VERSION, pid: process.pid, port, uptimeS: Math.round((now - BOOT) / 1000),
+    agent: { kind: agent.status().kind, ready: agent.status().ready },
+    adb: { available: st.available, devices: st.devices.map((d) => ({ state: d.state, model: d.model, ready: d.ready, app: d.app, readyAgoS: ago(d.readyAt), openedAgoS: ago(d.lastOpen), error: d.error })) },
+    tablet: { connected: tablets > 0, clients: tablets },
+    pcPages: clients.size - tablets,
+  };
+}
+
 function status() {
   return { version: VERSION, agent: agent.status(), adb: adb ? adb.status() : { available: null, devices: [] }, platform: process.platform, host: os.hostname(), clients: clients.size };
 }
@@ -191,6 +207,7 @@ function authorized(req, url) {
 async function api(req, res, url) {
   const p = url.pathname;
   if (p === '/api/ping') return json(res, 200, { ok: true, app: 'promptgate-deck', version: VERSION, t: Date.now() });
+  if (p === '/api/health') return json(res, 200, health());
   if (!authorized(req, url)) return json(res, 401, { ok: false, message: 'Sai hoặc thiếu mã ghép nối. Mở lại đường dẫn từ PC (npm run deck -- --url).' });
 
   if (p === '/api/events' && req.method === 'GET') {
@@ -312,6 +329,10 @@ function startLoops() {
   usage.refresh(true).then(() => broadcast('usage', usage.summary)).catch((e) => log('usage: ' + e.message));
   setInterval(() => { usage.refresh().then((changed) => { if (changed) broadcast('usage', usage.summary); }).catch((e) => log('usage: ' + e.message)); }, 30000);
 
+  // A beat the page can see (SSE comments are invisible to it): no beat for 25 s means the stream is
+  // dead without saying so, and the page opens a new one.
+  setInterval(() => { if (clients.size) broadcast('hb', { t: Date.now() }); }, Number(process.env.DECK_HB_MS) || 10000);
+
   sysInfo();
   setTimeout(() => { sys = sysInfo(); broadcast('sys', sys); }, 1000);
   // PC load for the side card. Sent only when a number moves visibly (or once a minute), so an idle
@@ -382,6 +403,10 @@ function onListening() {
   startLoops();
 }
 server.listen(port, host, onListening);
+
+// A crash used to vanish without a trace. Log it, then exit so the launcher starts a clean server.
+process.on('uncaughtException', (e) => { log('crash: ' + ((e && e.stack) || e)); process.exit(1); });
+process.on('unhandledRejection', (e) => log('unhandled rejection: ' + ((e && e.stack) || e)));
 
 function shutdown() { try { agent.stop(); if (adb) adb.stop(); } catch (_) { /* exiting */ } process.exit(0); }
 process.on('SIGINT', shutdown);

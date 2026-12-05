@@ -119,10 +119,18 @@
     setConnected(true);
     renderAll();
   }
+  // The stream can die without a word (cable pulled while the PC slept, adb restarted): then neither
+  // an error nor a close arrives. The PC sends a beat every 10 s; no beat for 25 s means start over.
+  let lastBeat = Date.now();
+  let reTimer = null;
+  const STALE_MS = 25000;
+  function reconnectSoon(ms) { if (!reTimer) reTimer = setTimeout(() => { reTimer = null; if (KEY && S.cfg) connect(); }, ms); }
   function connect() {
     if (es) es.close();
+    lastBeat = Date.now();
     es = new EventSource('/api/events?k=' + encodeURIComponent(KEY));
-    const on = (ev, fn) => es.addEventListener(ev, (e) => { try { fn(JSON.parse(e.data)); } catch (err) { console.error(ev, err); } });
+    const on = (ev, fn) => es.addEventListener(ev, (e) => { lastBeat = Date.now(); try { fn(JSON.parse(e.data)); } catch (err) { console.error(ev, err); } });
+    on('hb', () => { if (!S.connected) setConnected(true); });
     on('state', (d) => { failCount = 0; takeState(d); });
     on('config', (c) => { S.cfg = c; S.ctx = matchCtx(S.fg); draw(renderAll); });
     on('usage', (u) => { S.usage = u; draw(renderUsage); if (usageSheet) usageSheet.refresh(); });
@@ -130,9 +138,10 @@
     on('fg', (f) => { S.fg = f; const c = matchCtx(f); if (c !== S.ctx) { S.ctx = c; draw(renderStrip); } });
     on('status', (s) => { S.status = s; draw(renderConn); });
     on('meta', (m) => { if (m.hot) S.hot = m.hot; if (m.events) S.events = m.events; if (m.lunar) S.lunar = m.lunar; draw(() => { renderStrip(); renderEvents(); renderClock(); }); });
-    es.onopen = () => { setConnected(true); measure(); };
+    es.onopen = () => { lastBeat = Date.now(); setConnected(true); measure(); };
     es.onerror = () => {
       setConnected(false);
+      if (es && es.readyState === 2) reconnectSoon(1500); // closed for good (not a retryable error): open a new one
       if (++failCount >= 3) { // maybe the key changed; ping decides
         failCount = 0;
         fetch('/api/state', { headers: { 'x-deck-key': KEY } }).then((r) => { if (r.status === 401) { es.close(); showPair(); } }).catch(() => {});
@@ -165,6 +174,11 @@
     } catch (_) { return null; }
   }
   setInterval(measure, 15000);
+  // Watchdog: runs while the page is alive; a stalled or closed stream is replaced.
+  setInterval(() => {
+    if (!KEY || !S.cfg || document.hidden) return;
+    if (!es || es.readyState === 2 || Date.now() - lastBeat > STALE_MS) connect();
+  }, 5000);
 
   function matchCtx(w) {
     if (!S.cfg || !w || !(w.process || w.title)) return null;
@@ -1024,7 +1038,7 @@
     if (document.visibilityState !== 'visible') return;
     wake(); renderClock();
     if (dirty) { dirty = false; renderAll(); }
-    if (KEY && S.cfg && (!es || es.readyState === 2)) connect(); // 2 = closed for good
+    if (KEY && S.cfg && (!es || es.readyState === 2 || Date.now() - lastBeat > STALE_MS)) connect(); // 2 = closed for good
     measure();
   });
   if (navigator.getBattery) {

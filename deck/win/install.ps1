@@ -11,6 +11,7 @@ $ProgressPreference = 'SilentlyContinue'
 
 $WinDir  = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DeckDir = Split-Path -Parent $WinDir
+. (Join-Path $WinDir 'common.ps1')   # Install-Watchdog, Set-UsbNoSuspend
 $Server  = Join-Path $DeckDir 'server.js'
 $Vbs     = Join-Path $WinDir 'Start-Deck.vbs'
 $Tools   = Join-Path $DeckDir 'tools'
@@ -47,6 +48,8 @@ Say '  ---------------'
 if ($Uninstall) {
     Stop-Deck
     foreach ($f in @($Startup, $Desktop)) { if (Test-Path $f) { Remove-Item $f -Force; Say "  Da xoa $f" } }
+    $rw = Remove-Watchdog
+    if ($rw -eq 'removed') { Say '  Da xoa tac vu giam sat (Task Scheduler)' }
     Say ''
     Say '  Da go. Cac nut ban da tao van con trong %USERPROFILE%\.promptgate-deck (xoa tay neu muon).' Green
     exit 0
@@ -87,6 +90,13 @@ New-Shortcut $Startup $wscript ('"' + $Vbs + '"') $null 'PromptGate Deck: chay n
 New-Shortcut $Desktop $wscript ('"' + $Vbs + '" --open') "$env:WINDIR\System32\imageres.dll,109" 'PromptGate Deck: mo tren PC de sua nut'
 Say '  [ok] Tu chay khi mo Windows + bieu tuong tren Desktop'
 
+# 3b. Safety nets so nothing has to be started by hand: a task that restarts the launcher if it is ever
+#     killed, and no power-saving on USB ports (Windows otherwise cuts power to the tablet's cable).
+$wd = Install-Watchdog $wscript $Vbs
+if ($wd -eq 'ok') { Say '  [ok] Tac vu giam sat moi 5 phut (Task Scheduler)' } else { Say ('  [!] Khong tao duoc tac vu giam sat: ' + $wd) Yellow }
+$us = Set-UsbNoSuspend
+if ($us -eq 'ok') { Say '  [ok] Da tat tiet kiem dien cho cong USB (USB selective suspend)' } else { Say ('  [!] Khong tat duoc USB selective suspend: ' + $us) Yellow }
+
 # 4. Start now
 Stop-Deck
 Start-Process -FilePath $wscript -ArgumentList ('"' + $Vbs + '"')
@@ -98,6 +108,11 @@ try {
     $ping = Invoke-RestMethod -Uri ('http://127.0.0.1:' + $usedPort + '/api/ping') -TimeoutSec 5
     if ($ping.ok) { Say "  [ok] Deck dang chay (phien ban $($ping.version))" Green }
 } catch { Say '  [!] Chua thay Deck tra loi o cong 7790. Xem %USERPROFILE%\.promptgate-deck\deck.log' Yellow }
+
+# 5. Check from outside: asks the running server and Windows, prints one line per link.
+Say ''
+Say '  Dang kiem tra ket noi (toi da 45 giay) ...' Yellow
+try { & (Join-Path $WinDir 'Trang-thai.ps1') -Wait 45 } catch { Say ('  [!] Khong chay duoc Trang-thai: ' + $_.Exception.Message) Yellow }
 
 Say ''
 Say '  Viec con lai tren may tinh bang (lam 1 lan):' Yellow

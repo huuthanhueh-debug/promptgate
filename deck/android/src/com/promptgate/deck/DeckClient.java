@@ -1,7 +1,9 @@
 package com.promptgate.deck;
 
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
@@ -20,7 +22,21 @@ public class DeckClient extends WebViewClient {
     }
 
     @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
-        if (!r.isForMainFrame()) return;
+        if (r.isForMainFrame()) fail(v);
+    }
+
+    /** Something other than the deck answered (an error page from another program on the port): wait and retry. */
+    @Override public void onReceivedHttpError(WebView v, WebResourceRequest r, WebResourceResponse res) {
+        if (r.isForMainFrame() && res != null && res.getStatusCode() >= 400) fail(v);
+    }
+
+    /** The web view's process was killed (low memory on a small tablet): start the screen again instead of dying. */
+    @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
+        app.recreate(); // WebView callbacks run on the UI thread
+        return true;
+    }
+
+    private void fail(WebView v) {
         app.failed = true;
         v.loadDataWithBaseURL(null, MainActivity.WAITING, "text/html", "utf-8", null);
         app.handler.removeCallbacks(app);

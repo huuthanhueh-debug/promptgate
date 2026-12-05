@@ -44,11 +44,13 @@ Small 8 to 9 inch tablets (Galaxy Tab A7 Lite and similar) get a compact landsca
 
 ## Always on
 
-Switch the PC on and plug the tablet in: nothing else is needed.
-- The launcher (`Start-Deck.vbs`, run from the Windows Startup folder) restarts the server if it ever dies. `Cai-dat.cmd` or `Kiem-tra.cmd` sets the shortcut up; run either once.
-- adb watches the cable live. After sleep, a re-plug or a tablet restart, the port is mapped again and the deck is opened on the tablet.
-- If the cable stays in but the tablet has lost the deck (app closed or swiped away), the PC opens it again within about 30 s. `"keepOpen": false` in `config.json` turns this off, for a tablet you also use for other things while plugged in.
-- Android revokes a PC's USB debugging approval after 7 days of no use. The PC switches that timeout off on the tablet (`"keepAuthorized": false` leaves it alone).
+Switch the PC on and plug the tablet in: nothing else is needed. Run `deck\win\Cai-dat.cmd` (or `Kiem-tra.cmd`) once; it sets up everything below.
+- **PC side.** The launcher (`Start-Deck.vbs`, from the Windows Startup folder) restarts the server if it dies, waiting 3 s growing to 60 s. A Task Scheduler job ("PromptGate Deck watchdog", every 5 min) starts the launcher again if it was killed or never ran. USB selective suspend is switched off so Windows does not power the port down.
+- **Cable.** adb is watched live. After sleep, a re-plug or a tablet restart, the port is mapped again. A tablet shown as `offline` is healed by `adb reconnect`, then by restarting the adb server; `unauthorized` is only logged (it needs one tap on the tablet: "Always allow"). After the PC wakes from sleep, every mapping is rebuilt.
+- **Tablet app.** If the cable stays in but the deck is gone (app closed or swiped away), the PC opens it again within about 30 s (`"keepOpen": false` turns this off). The PC also installs or updates the bundled app (`deck/app/PromptGate-Deck.apk`) on the tablet by itself (`"installApp": false` turns this off); some tablets ask for confirmation, see Android app.
+- **Page.** The server sends a heartbeat every 10 s. If the page hears nothing for 25 s, or the stream is closed, it reconnects by itself, so a link that died silently no longer needs an app restart. The app waits and retries on HTTP errors and restarts a killed web view.
+- **Authorization.** Android revokes a PC's USB debugging approval after 7 days of no use. The PC switches that timeout off on the tablet (`"keepAuthorized": false` leaves it alone).
+- **Check from outside.** `deck\win\Trang-thai.cmd` prints a status table (server, tablet, watchdog, USB power) and exits 0 when all is well. The same facts are at `http://127.0.0.1:7790/api/health`, with no key and no secrets.
 
 ## Responsiveness
 

@@ -244,7 +244,7 @@ async function busyPortTest(home) {
 async function serverTests(home) {
   const dh = path.join(TMP, 'server-home');
   const port = 17000 + Math.floor(Math.random() * 2000);
-  const env = Object.assign({}, process.env, { HOME: home, USERPROFILE: home, DECK_HOME: dh, DECK_DRY_RUN: '1', DECK_NO_ADB: '1', DECK_PORT: String(port) });
+  const env = Object.assign({}, process.env, { HOME: home, USERPROFILE: home, DECK_HOME: dh, DECK_DRY_RUN: '1', DECK_NO_ADB: '1', DECK_PORT: String(port), DECK_HB_MS: '300' });
   const srv = spawn(process.execPath, [path.join(ROOT, 'deck', 'server.js')], { env, stdio: ['ignore', 'pipe', 'pipe'] });
   let out = '';
   srv.stdout.on('data', (d) => { out += d; });
@@ -254,6 +254,18 @@ async function serverTests(home) {
     const key = fs.readFileSync(path.join(dh, 'key.txt'), 'utf8').trim();
     const ping = await req(port, 'GET', '/api/ping', { headers: { Connection: 'keep-alive' } }); // Node 18's client says "close" by default
     check('ping needs no key', ping.status === 200 && ping.json.app === 'promptgate-deck' && ping.json.t > 0);
+    const hz = await req(port, 'GET', '/api/health');
+    check('/api/health answers without a key and shows nothing private', hz.status === 200 && hz.json.app === 'promptgate-deck' && typeof hz.json.uptimeS === 'number' && hz.json.tablet && hz.json.tablet.connected === false && !/serial|key|[A-Z]:\\\\|\/home\//i.test(JSON.stringify(hz.json)), hz.json);
+    const sseHb = await new Promise((resolve) => {
+      const r = require('http').get({ host: '127.0.0.1', port, path: '/api/events?k=' + key, headers: { 'User-Agent': 'Mozilla/5.0 (Linux; Android 14; SM-T220) AppleWebKit wv' } }, (res) => {
+        let buf = ''; res.on('data', (d) => { buf += d; });
+        setTimeout(async () => { const mid = (await req(port, 'GET', '/api/health')).json; r.destroy(); resolve({ buf, mid }); }, 1500);
+      });
+    });
+    check('the stream carries a heartbeat the page can watch', (sseHb.buf.match(/event: hb/g) || []).length >= 2, sseHb.buf.slice(0, 160));
+    check('health shows the tablet while its page streams', sseHb.mid.tablet.connected === true && sseHb.mid.tablet.clients === 1, sseHb.mid);
+    await new Promise((r) => setTimeout(r, 400));
+    check('health shows it gone when the page leaves', (await req(port, 'GET', '/api/health')).json.tablet.connected === false);
     check('idle connections stay open for the tablet (keep-alive)', /timeout=(\d+)/.test(ping.headers['keep-alive'] || '') && Number(/timeout=(\d+)/.exec(ping.headers['keep-alive'])[1]) >= 300, ping.headers['keep-alive']);
     check('state without key → 401', (await req(port, 'GET', '/api/state')).status === 401);
     check('state with a wrong key → 401', (await req(port, 'GET', '/api/state', { key: 'x'.repeat(key.length) })).status === 401);
@@ -296,6 +308,9 @@ async function serverTests(home) {
     check('font licence shipped with the fonts', (await req(port, 'GET', '/fonts/OFL.txt')).status === 200);
     const appJs = (await req(port, 'GET', '/app.js')).buf.toString();
     check('lite mode for weak tablets (auto, on, off)', /deviceMemory/.test(appJs) && /deck\.lite/.test(appJs) && /\.lite \.tile::before \{ display: none; \}/.test(css));
+    check('page replaces a silent or closed stream (heartbeat watchdog), cache bumped', /STALE_MS/.test(appJs) && /on\('hb'/.test(appJs) && /readyState === 2/.test(appJs) && /deck-shell-v4/.test(swJs));
+    const dc = fs.readFileSync(path.join(ROOT, 'deck', 'android', 'src', 'com', 'promptgate', 'deck', 'DeckClient.java'), 'utf8');
+    check('app waits on HTTP errors and recovers from a killed web view', /onReceivedHttpError/.test(dc) && /onRenderProcessGone/.test(dc) && !/new Runnable/.test(dc));
     check('no looping animation in lite mode', /\.lite \.editing \.tile:not\(\.ghost\) \{ animation: none;/.test(css) && /\.lite \.conn\.bad \.dot \{ animation: none; \}/.test(css));
     const trav = await req(port, 'GET', '/..%2f..%2fserver.js');
     check('path traversal blocked', trav.status === 403 || trav.status === 404);
@@ -324,7 +339,14 @@ async function adbTests() {
 const fs = require('fs');
 const a = process.argv.slice(2);
 fs.appendFileSync(process.env.FAKE_ADB_LOG, a.join(' ') + '\\n');
-if (a[0] === 'devices') console.log('List of devices attached\\nR9TAB123 device usb:1-1 product:gta7lite model:SM_T225 device:gta7lite transport_id:3\\n');
+const stateFile = process.env.FAKE_ADB_STATE;
+const state = () => { try { return fs.readFileSync(stateFile, 'utf8').trim() || 'device'; } catch (_) { return 'device'; } };
+const setState = (s) => { if (stateFile) fs.writeFileSync(stateFile, s); };
+if (a[0] === 'devices') console.log('List of devices attached\\nR9TAB123 ' + state() + ' usb:1-1 product:gta7lite model:SM_T225 device:gta7lite transport_id:3\\n');
+else if (a[0] === 'reconnect') { if (process.env.FAKE_ADB_HEAL === 'reconnect') setState('device'); }
+else if (a[0] === 'kill-server') { if (process.env.FAKE_ADB_HEAL === 'kill') setState('device'); }
+else if (a.includes('dumpsys')) console.log('    versionCode=' + (process.env.FAKE_ADB_VERSION || '1') + ' minSdk=24 targetSdk=34');
+else if (a.includes('install')) console.log('Success');
 else if (a[0] === 'track-devices') { process.stdout.write('0000'); setInterval(() => {}, 1000); }
 else if (a.includes('pm') && a.includes('path')) { if (process.env.FAKE_ADB_APP) console.log('package:/data/app/com.promptgate.deck/base.apk'); else process.exit(1); }
 else if (a.includes('--list')) console.log('UsbFfs tcp:' + process.env.FAKE_ADB_PORT + ' tcp:' + process.env.FAKE_ADB_PORT);
@@ -368,6 +390,47 @@ else if (a.includes('--list')) console.log('UsbFfs tcp:' + process.env.FAKE_ADB_
   check('no deck page on the tablet while the cable is in → opened again', (kept.match(/am start/g) || []).length >= 2, kept);
   const notKept = await runKeep('nokeep', { keepOpen: false, keepAuthorized: false });
   check('keepOpen off → opened only on plug-in; keepAuthorized off → setting untouched', (notKept.match(/am start/g) || []).length === 1 && !/adb_allowed_connection_time/.test(notKept), notKept);
+
+  // Zero-touch recovery: the things that used to need a re-plug or a restart.
+  const scenario = async (name, { env = {}, over = {}, opts = {}, ms = 3500, online = false, hook } = {}) => {
+    const logFile = path.join(dir, name + '.log');
+    fs.writeFileSync(logFile, '');
+    const stateFile = path.join(dir, name + '.state');
+    try { fs.unlinkSync(stateFile); } catch (_) { /* none yet */ }
+    const saved = {};
+    const set = Object.assign({ FAKE_ADB_LOG: logFile, FAKE_ADB_PORT: '7788', FAKE_ADB_STATE: stateFile }, env);
+    for (const k of Object.keys(set)) { saved[k] = process.env[k]; process.env[k] = set[k]; }
+    if (env.INITIAL_STATE) fs.writeFileSync(stateFile, env.INITIAL_STATE);
+    const logs = [];
+    const w = new AdbWatcher(Object.assign({ port: 7788, key: 'k123', cfg: () => Object.assign(cfg(), over), log: (m) => logs.push(m), tabletOnline: () => online, pollMs: 300, healAfterMs: 300 }, opts));
+    w.start();
+    if (hook) await hook(w);
+    await new Promise((r) => setTimeout(r, ms));
+    w.stop();
+    for (const k of Object.keys(set)) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
+    await new Promise((r) => setTimeout(r, 150)); // let calls already in flight finish before the next scenario
+    return { log: fs.readFileSync(logFile, 'utf8'), logs, status: w.status() };
+  };
+  const off1 = await scenario('offline1', { env: { INITIAL_STATE: 'offline', FAKE_ADB_HEAL: 'reconnect' } });
+  check('tablet offline (after PC sleep) → `adb reconnect`, then mapped and opened, no re-plug', /^reconnect offline$/m.test(off1.log) && /reverse tcp:7788/.test(off1.log) && /am start/.test(off1.log) && off1.status.devices[0].ready === true, off1.log);
+  const off2 = await scenario('offline2', { env: { INITIAL_STATE: 'offline', FAKE_ADB_HEAL: 'kill' }, ms: 4500 });
+  check('reconnect not enough → adb server restarted, tablet comes back', /^kill-server$/m.test(off2.log) && /^start-server$/m.test(off2.log) && off2.status.devices[0].ready === true, off2.log);
+  const unauth = await scenario('unauth', { env: { INITIAL_STATE: 'unauthorized' }, ms: 1800 });
+  check('unauthorized tablet → nothing forced, reported once for the person to tap Allow', !/kill-server|reconnect/.test(unauth.log) && unauth.logs.filter((m) => /not allowed this PC/.test(m)).length === 1 && unauth.status.devices[0].state === 'unauthorized', unauth);
+  const slept = await scenario('slept', { ms: 2600, hook: async (w) => { await new Promise((r) => setTimeout(r, 900)); w.lastTick = Date.now() - 120000; } });
+  check('PC slept (timer gap) → port mapped again and deck reopened', (slept.log.match(/reverse tcp:7788 tcp:7788/g) || []).length >= 2 && slept.logs.some((m) => /resumed after/.test(m)), slept);
+
+  // The deck app ships in deck/app; the PC puts it on the tablet itself.
+  const appDir = path.join(dir, 'app'); fs.mkdirSync(appDir, { recursive: true });
+  fs.writeFileSync(path.join(appDir, 'PromptGate-Deck.apk'), 'apk'); fs.writeFileSync(path.join(appDir, 'version.txt'), '2\n');
+  const inst1 = await scenario('inst-missing', { opts: { appDir }, ms: 1800 });
+  check('app missing on the tablet → installed over the cable, then started', /install -r .*PromptGate-Deck\.apk/.test(inst1.log) && inst1.status.devices[0].app === 'installed', inst1.log);
+  const inst2 = await scenario('inst-old', { env: { FAKE_ADB_APP: '1', FAKE_ADB_VERSION: '1' }, opts: { appDir }, ms: 1800 });
+  check('older app on the tablet → updated', /install -r/.test(inst2.log), inst2.log);
+  const inst3 = await scenario('inst-current', { env: { FAKE_ADB_APP: '1', FAKE_ADB_VERSION: '2' }, opts: { appDir }, ms: 1800 });
+  check('current app on the tablet → left alone', !/ install /.test(inst3.log) && inst3.status.devices[0].app === 'installed', inst3.log);
+  const inst4 = await scenario('inst-off', { over: { installApp: false }, opts: { appDir }, ms: 1500 });
+  check('installApp off → never installs', !/ install /.test(inst4.log), inst4.log);
 }
 
 async function agentTest() {

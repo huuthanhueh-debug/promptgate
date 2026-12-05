@@ -9,6 +9,7 @@ $ProgressPreference = 'SilentlyContinue'
 $WinDir  = Split-Path -Parent $MyInvocation.MyCommand.Path
 $DeckDir = Split-Path -Parent $WinDir
 $Home_   = Join-Path $env:USERPROFILE '.promptgate-deck'
+. (Join-Path $WinDir 'common.ps1')   # Install-Watchdog, Set-UsbNoSuspend
 $Port    = 7790   # the deck's own port; 7788 belongs to the TQC office widget
 # The server writes the port it really uses; fall back to config.json, then the default.
 try { $n = [int](Get-Content -LiteralPath (Join-Path $Home_ 'port.txt') -TotalCount 1 -ErrorAction Stop); if ($n -gt 1023 -and $n -lt 65536) { $Port = $n } } catch { }
@@ -209,6 +210,15 @@ if ($r1 -like 'failed*') { Bad ('Could not set up start with Windows: ' + $r1) '
 elseif ($r1 -eq 'ok') { Ok 'Starts with Windows (already set up)' }
 else { Ok ('Starts with Windows (' + $r1 + '): next time you switch the PC on, the deck is ready and keeps itself running') }
 $r2 = Ensure-Shortcut $desktopLnk ' --open' ($env:WINDIR + '\System32\imageres.dll,109') 'PromptGate Deck: open on the PC to edit buttons'
+# A task every 5 minutes that restarts the launcher if it was ever killed, and no power-saving on USB
+# ports (Windows otherwise cuts power to the tablet's cable).
+if (Test-Watchdog) { Ok 'Watchdog task is registered (every 5 minutes)' }
+else {
+    $wd = Install-Watchdog $wscript $vbs
+    if ($wd -eq 'ok') { Ok 'Watchdog task registered (every 5 minutes)' } else { Warn ('Watchdog task not registered: ' + $wd) }
+}
+$us = Set-UsbNoSuspend
+if ($us -eq 'ok') { Ok 'USB selective suspend is off (Windows will not cut power to the tablet cable)' } else { Warn ('USB selective suspend not changed: ' + $us) }
 if ($r2 -like 'failed*') { Warn ('Desktop icon: ' + $r2) } elseif ($r2 -ne 'ok') { Ok ('Desktop icon ' + $r2) }
 
 # ---------------------------------------------------------------- 4. adb

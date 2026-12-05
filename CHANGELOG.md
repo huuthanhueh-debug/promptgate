@@ -21,6 +21,13 @@
   - Web chats are listed as not measurable.
 - Windows install: `deck\win\Cai-dat.cmd` checks Node.js, downloads Android platform-tools, adds autostart and a desktop icon. `Go-cai-dat.cmd` removes them.
 - Tests: `tests/deck.js` (lunar calendar, key combos, pricing, log parsing on fixtures, config validation, dry-run actions, server end to end; on Windows also the real PowerShell agent), wired into CI.
+- Always on, second pass (no manual replug, rerun or app restart):
+  - `Start-Deck.vbs` supervises the server and restarts it after a crash; a Task Scheduler watchdog every 5 min restarts the launcher; USB selective suspend is turned off.
+  - adb heal ladder for an `offline` tablet (reconnect, then restart the adb server), rebuild of all mappings after PC sleep, periodic check that the port mapping still answers.
+  - The page watches a 10 s server heartbeat and reconnects when the stream goes silent; service worker cache `deck-shell-v4`.
+  - Android app 1.1.0 (versionCode 2): waits and retries on HTTP errors, recovers from a killed web view. The PC installs or updates it from `deck/app` (`installApp`).
+  - `/api/health` (no key, no secrets) and `deck\win\Trang-thai.cmd` for an outside check.
+  - `Kiem-tra.cmd` now also sets up the Startup and Desktop shortcuts, the watchdog and USB power; `Go-cai-dat.cmd` removes the watchdog too.
 - Responsiveness (tap on the tablet → app in front on the PC):
   - One `launch` call per tap: focus the open window if there is one, otherwise start the program. For a few seconds after a start, a watcher thread brings the program's window to the front once it appears, including the browser window that received a new tab. It stops when a newer tap arrives or the user picks another window.
   - Focus escalates only as far as needed: plain request after a zero-length mouse input, shared input queue, Alt, Alt+Tab call. The same input wakes a sleeping display.
