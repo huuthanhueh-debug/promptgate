@@ -34,6 +34,7 @@
   - no permission except network; it loads only `127.0.0.1` / `localhost` (plain http allowed for those two only) and refuses every other address;
   - the server starts the app when it is installed on the tablet (Chrome otherwise); the address with the pairing key is remembered, so the launcher icon works alone;
   - built with `deck/android/build.sh` from the command-line SDK tools (no Gradle), signed with a local key kept outside the repository.
+- Always on: the launcher restarts the server if it dies (waits 3 s, growing to 60 s; `Cai-dat.cmd -Uninstall` stops the launcher first); `Kiem-tra.cmd` also sets up the start-with-Windows shortcut and desktop icon; the PC reopens the deck on a plugged-in tablet that lost it (`keepOpen`, default on); the tablet's adb authorization timeout is switched off (`keepAuthorized`, default on); a stopped watcher no longer opens the tablet.
 - Port: the deck now uses 7790 (7788 is the office widget's). Older configs on 7788 move to 7790. If a port is held by another program the server tries the next one (up to +9), logs it, writes `port.txt`, and the adb mapping and tablet address follow; a second start still detects a running deck and exits.
 - `deck\win\Kiem-tra.cmd`: one double-click checks every link (Node.js, server, adb, USB permission, port mapping, app installed, tablet reaches the deck), repairs what it can, and writes a report without the pairing key.
 - Light on weak tablets (Galaxy Tab A7 Lite class):

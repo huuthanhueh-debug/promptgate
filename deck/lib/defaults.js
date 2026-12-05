@@ -33,6 +33,8 @@ module.exports = {
   port: 7790, // 7788 is taken by the PromptGate office widget (TQC)
   keepAwake: true,
   autoOpenOnConnect: true,
+  keepOpen: true,
+  keepAuthorized: true,
   browserPackage: '',
   lan: false,
   restoreClipboard: true,

@@ -33,10 +33,14 @@ class AdbWatcher {
     this.devices = new Map(); // serial -> { state, model, ready, error }
     this.available = null; this.timer = null; this.busy = false; this.again = false;
     this.tracker = null; this.stopped = false; this.lastVerify = Date.now();
+    this.lastSeenOnline = Date.now(); // last moment a tablet had the deck page open
+    this.pollMs = opts.pollMs || 5000;
+    this.keepGraceMs = opts.keepGraceMs || 8000;  // a tablet that just reconnects by itself needs no help
+    this.keepEveryMs = opts.keepEveryMs || 20000; // never reopen more often than this
   }
   start() {
     this.tick();
-    this.timer = setInterval(() => this.tick(), 5000);
+    this.timer = setInterval(() => this.tick(), this.pollMs);
     this.track();
   }
   stop() {
@@ -92,9 +96,28 @@ class AdbWatcher {
       }
       for (const s of [...this.devices.keys()]) if (!seen.has(s)) { this.devices.delete(s); this.opts.log('tablet disconnected: ' + s); this.changed(); }
       if (Date.now() - this.lastVerify > 30000) { this.lastVerify = Date.now(); await this.verify(); }
+      this.keep();
     } finally {
       this.busy = false;
       if (this.again) setTimeout(() => this.tick(), 0);
+    }
+  }
+  // The tablet is plugged in and mapped but shows no deck page: the app was closed or swiped away,
+  // the tablet restarted, or the page was lost while the PC slept. Open it again, at most every
+  // few seconds. `keepOpen: false` in config.json turns this off.
+  keep() {
+    const cfg = this.opts.cfg();
+    if (!cfg.keepOpen || !cfg.autoOpenOnConnect) return;
+    const online = this.opts.tabletOnline || (() => false);
+    const now = Date.now();
+    if (online()) { this.lastSeenOnline = now; return; }
+    if (now - this.lastSeenOnline < this.keepGraceMs) return;
+    for (const [serial, d] of this.devices) {
+      if (d.state !== 'device' || !d.ready) continue;
+      if (now - (d.lastOpen || 0) < this.keepEveryMs) continue;
+      d.lastOpen = now;
+      this.opts.log('tablet has no deck page, opening it again: ' + serial);
+      this.openDeck(serial, cfg, String(this.opts.port));
     }
   }
   // Another tool (Android Studio, scrcpy, `adb reverse --remove-all`) can drop the port mapping
@@ -119,14 +142,17 @@ class AdbWatcher {
     this.opts.log(`tablet ready: ${serial} ${d.model}`);
     this.changed();
     if (cfg.keepAwake) await run(this.adb, ['-s', serial, 'shell', 'svc', 'power', 'stayon', 'usb']);
-    if (cfg.autoOpenOnConnect && !quiet) this.openDeck(serial, cfg, port);
+    // Android drops a PC's USB debugging approval after 7 days without use; 0 switches that timeout off
+    // (the "Disable adb authorization timeout" switch in Developer options).
+    if (cfg.keepAuthorized && !d.authSet) { d.authSet = true; await run(this.adb, ['-s', serial, 'shell', 'settings', 'put', 'global', 'adb_allowed_connection_time', '0']); }
+    if (cfg.autoOpenOnConnect && !quiet) { d.lastOpen = Date.now(); this.openDeck(serial, cfg, port); }
   }
   // A deck page left open on the tablet reconnects by itself within a second of the mapping coming
   // back; opening it again would only stack another browser tab. Wait briefly, open if nothing came.
   async openDeck(serial, cfg, port) {
     const online = this.opts.tabletOnline || (() => false);
-    for (let i = 0; i < 16 && !online(); i++) await new Promise((r) => setTimeout(r, 100));
-    if (online()) return;
+    for (let i = 0; i < 16 && !online() && !this.stopped; i++) await new Promise((r) => setTimeout(r, 100));
+    if (online() || this.stopped) return;
     const url = `http://localhost:${port}/?k=${encodeURIComponent(this.opts.key)}`;
     // The PromptGate Deck app, when installed on the tablet, is the better window: full screen, no
     // address bar, and it reconnects on its own. Otherwise use the browser.

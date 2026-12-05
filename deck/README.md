@@ -42,6 +42,14 @@ If the tablet stays on "waiting for PC": double-click `deck\win\Kiem-tra.cmd`. I
 
 Small 8 to 9 inch tablets (Galaxy Tab A7 Lite and similar) get a compact landscape layout below 1120 CSS px. On Samsung devices set `"browserPackage": "com.android.chrome"` so the deck opens in Chrome rather than Samsung Internet.
 
+## Always on
+
+Switch the PC on and plug the tablet in: nothing else is needed.
+- The launcher (`Start-Deck.vbs`, run from the Windows Startup folder) restarts the server if it ever dies. `Cai-dat.cmd` or `Kiem-tra.cmd` sets the shortcut up; run either once.
+- adb watches the cable live. After sleep, a re-plug or a tablet restart, the port is mapped again and the deck is opened on the tablet.
+- If the cable stays in but the tablet has lost the deck (app closed or swiped away), the PC opens it again within about 30 s. `"keepOpen": false` in `config.json` turns this off, for a tablet you also use for other things while plugged in.
+- Android revokes a PC's USB debugging approval after 7 days of no use. The PC switches that timeout off on the tablet (`"keepAuthorized": false` leaves it alone).
+
 ## Responsiveness
 
 - A tap focuses the app's open window, or starts the app and brings its window forward as soon as it appears (up to 15 s, so slow starters such as Excel still land in front). Web tiles bring forward the browser window that got the new tab.

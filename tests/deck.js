@@ -330,7 +330,7 @@ else if (a.includes('pm') && a.includes('path')) { if (process.env.FAKE_ADB_APP)
 else if (a.includes('--list')) console.log('UsbFfs tcp:' + process.env.FAKE_ADB_PORT + ' tcp:' + process.env.FAKE_ADB_PORT);
 `);
   fs.chmodSync(fake, 0o755);
-  const cfg = () => ({ adbPath: fake, keepAwake: true, autoOpenOnConnect: true, browserPackage: 'com.android.chrome' });
+  const cfg = () => ({ adbPath: fake, keepAwake: true, autoOpenOnConnect: true, keepOpen: true, keepAuthorized: true, browserPackage: 'com.android.chrome' });
   const runOne = async (name, online) => {
     const logFile = path.join(dir, name + '.log');
     fs.writeFileSync(logFile, '');
@@ -351,6 +351,23 @@ else if (a.includes('--list')) console.log('UsbFfs tcp:' + process.env.FAKE_ADB_
   check('Deck app installed on the tablet → started instead of the browser', /am start -n com\.promptgate\.deck\/\.MainActivity -a android\.intent\.action\.VIEW -d 'http:\/\/localhost:7788\/\?k=k123'/.test(app.log) && !/com\.android\.chrome/.test(app.log), app.log);
   const b = await runOne('reconnect', true);
   check('deck page reconnects by itself → no extra browser tab', /reverse tcp:7788/.test(b.log) && !/am start/.test(b.log), b.log);
+  check('USB debugging approval kept from expiring (adb authorization timeout off)', /settings put global adb_allowed_connection_time 0/.test(a.log), a.log);
+
+  // Cable stays in but the tablet lost the page (app closed, tablet restarted): open it again.
+  const runKeep = async (name, over) => {
+    const logFile = path.join(dir, name + '.log');
+    fs.writeFileSync(logFile, '');
+    process.env.FAKE_ADB_LOG = logFile; process.env.FAKE_ADB_PORT = '7788';
+    const w = new AdbWatcher({ port: 7788, key: 'k123', cfg: () => Object.assign(cfg(), over), log: () => {}, tabletOnline: () => false, pollMs: 400, keepGraceMs: 300, keepEveryMs: 600 });
+    w.start();
+    await new Promise((r) => setTimeout(r, 3800));
+    w.stop();
+    return fs.readFileSync(logFile, 'utf8');
+  };
+  const kept = await runKeep('keep', {});
+  check('no deck page on the tablet while the cable is in → opened again', (kept.match(/am start/g) || []).length >= 2, kept);
+  const notKept = await runKeep('nokeep', { keepOpen: false, keepAuthorized: false });
+  check('keepOpen off → opened only on plug-in; keepAuthorized off → setting untouched', (notKept.match(/am start/g) || []).length === 1 && !/adb_allowed_connection_time/.test(notKept), notKept);
 }
 
 async function agentTest() {

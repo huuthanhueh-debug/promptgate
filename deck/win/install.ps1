@@ -20,6 +20,10 @@ $Desktop = Join-Path ([Environment]::GetFolderPath('Desktop')) 'PromptGate Deck.
 function Say($msg, $color) { if ($color) { Write-Host $msg -ForegroundColor $color } else { Write-Host $msg } }
 
 function Stop-Deck {
+    # The launcher starts the server again whenever it dies, so stop the launcher first.
+    $launchers = Get-CimInstance Win32_Process -Filter "Name = 'wscript.exe'" -ErrorAction SilentlyContinue |
+        Where-Object { $_.CommandLine -and $_.CommandLine -like '*Start-Deck.vbs*' }
+    foreach ($l in $launchers) { try { Stop-Process -Id $l.ProcessId -Force -ErrorAction Stop } catch { } }
     $procs = Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" -ErrorAction SilentlyContinue |
         Where-Object { $_.CommandLine -and $_.CommandLine -like '*deck*server.js*' }
     foreach ($p in $procs) { try { Stop-Process -Id $p.ProcessId -Force -ErrorAction Stop; Say "  Da dung tien trinh $($p.ProcessId)" } catch { } }

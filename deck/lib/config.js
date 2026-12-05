@@ -145,6 +145,8 @@ function normalize(input) {
     port: Number.isInteger(c.port) && c.port > 1023 && c.port < 65536 && c.port !== 7788 ? c.port : 7790, // 7788 belongs to the office widget: older configs move to 7790
     keepAwake: c.keepAwake !== false,
     autoOpenOnConnect: c.autoOpenOnConnect !== false,
+    keepOpen: c.keepOpen !== false,         // open the deck again if the tablet lost it while the cable stays in
+    keepAuthorized: c.keepAuthorized !== false, // stop Android from revoking this PC's USB debugging approval after a week
     browserPackage: str(c.browserPackage, 100).replace(/[^\w.]/g, ''),
     adbPath: str(c.adbPath, 500),
     lan: !!c.lan,

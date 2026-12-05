@@ -183,6 +183,34 @@ if ($ping) {
     }
 }
 
+# ---------------------------------------------------------------- 3b. start with Windows
+Head '3b. Start with Windows (so you only have to switch the PC on)'
+$sh = New-Object -ComObject WScript.Shell
+$startupLnk = Join-Path ([Environment]::GetFolderPath('Startup')) 'PromptGate Deck.lnk'
+$desktopLnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'PromptGate Deck.lnk'
+function Ensure-Shortcut($path, $extraArg, $icon, $desc) {
+    $want = '"' + $vbs + '"' + $extraArg
+    $have = $null
+    if (Test-Path -LiteralPath $path) { try { $have = $sh.CreateShortcut($path).Arguments } catch { } }
+    if ($have -eq $want) { return 'ok' }
+    try {
+        $lnk = $sh.CreateShortcut($path)
+        $lnk.TargetPath = $wscript
+        $lnk.Arguments = $want
+        $lnk.WorkingDirectory = $DeckDir
+        $lnk.Description = $desc
+        if ($icon) { $lnk.IconLocation = $icon }
+        $lnk.Save()
+        if ($have) { return 'updated' } else { return 'created' }
+    } catch { return ('failed: ' + $_.Exception.Message) }
+}
+$r1 = Ensure-Shortcut $startupLnk '' $null 'PromptGate Deck: runs hidden when Windows starts'
+if ($r1 -like 'failed*') { Bad ('Could not set up start with Windows: ' + $r1) 'Run Cai-dat.cmd instead.' }
+elseif ($r1 -eq 'ok') { Ok 'Starts with Windows (already set up)' }
+else { Ok ('Starts with Windows (' + $r1 + '): next time you switch the PC on, the deck is ready and keeps itself running') }
+$r2 = Ensure-Shortcut $desktopLnk ' --open' ($env:WINDIR + '\System32\imageres.dll,109') 'PromptGate Deck: open on the PC to edit buttons'
+if ($r2 -like 'failed*') { Warn ('Desktop icon: ' + $r2) } elseif ($r2 -ne 'ok') { Ok ('Desktop icon ' + $r2) }
+
 # ---------------------------------------------------------------- 4. adb
 Head '4. USB link (adb)'
 $adb = $null
