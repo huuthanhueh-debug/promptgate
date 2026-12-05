@@ -21,6 +21,7 @@
   - Web chats are listed as not measurable.
 - Windows install: `deck\win\Cai-dat.cmd` checks Node.js, downloads Android platform-tools, adds autostart and a desktop icon. `Go-cai-dat.cmd` removes them.
 - Tests: `tests/deck.js` (lunar calendar, key combos, pricing, log parsing on fixtures, config validation, dry-run actions, server end to end; on Windows also the real PowerShell agent), wired into CI.
+- Home screen: Claude Desktop, Chrome and Outlook lead the first page of a new install. For an existing install, `deck\win\Them-man-hinh-chinh.cmd` (`deck/tools/home-tiles.js`) copies your own tile for each (or adds a default one) to the front of the first page, saves through the running server (previous save kept), and does nothing when they are already there.
 - Always on, second pass (no manual replug, rerun or app restart):
   - `Start-Deck.vbs` supervises the server and restarts it after a crash; a Task Scheduler watchdog every 5 min restarts the launcher; USB selective suspend is turned off.
   - adb heal ladder for an `offline` tablet (reconnect, then restart the adb server), rebuild of all mappings after PC sleep, periodic check that the port mapping still answers.

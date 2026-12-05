@@ -183,6 +183,8 @@ function throws(fn, re) { try { fn(); return false; } catch (e) { return re ? re
   console.log('server end to end');
   await serverTests(home);
   await busyPortTest(home);
+  console.log('home screen tiles');
+  await homeTilesTest(home);
 
   if (process.platform === 'win32') {
     console.log('windows agent');
@@ -476,4 +478,47 @@ async function agentTest() {
     ag.stop();
     try { require('child_process').spawnSync('taskkill', ['/IM', 'notepad.exe', '/F'], { stdio: 'ignore' }); } catch (_) { /* none */ }
   }
+}
+
+async function homeTilesTest(home) {
+  const { addHomeTiles } = require(path.join(ROOT, 'deck', 'tools', 'home-tiles.js'));
+  const C = require(path.join(ROOT, 'deck', 'lib', 'config.js'));
+  const mk = (pages) => ({ pages });
+  const t = (id, action, label) => ({ id, label: label || id, icon: 'globe', color: 'blue', action });
+  // empty home: three new tiles at the front
+  let r = addHomeTiles(mk([{ id: 'a', name: 'Home', tiles: [t('x', { type: 'url', url: 'https://a' })] }]));
+  check('three default tiles go first on the home page', r.cfg.pages[0].tiles.slice(0, 3).map((x) => x.label).join() === 'Claude Desktop,Chrome,Outlook' && r.cfg.pages[0].tiles.length === 4, r.added);
+  // the user's own tile on another page is copied, not moved
+  const mine = t('my-chrome', { type: 'app', path: 'C:\\Chrome\\chrome.exe', focus: { process: '^chrome$' } }, 'Chrome của tôi');
+  r = addHomeTiles(mk([{ id: 'a', name: 'Home', tiles: [] }, { id: 'b', name: 'Other', tiles: [mine] }, { id: 'ctx', name: 'ctx', match: { process: 'x' }, tiles: [t('ctx-outlook', { type: 'app', path: 'outlook.exe' })] }]));
+  const home1 = r.cfg.pages[0].tiles;
+  check('own tile is copied to home and kept where it was', home1.some((x) => x.label === 'Chrome của tôi' && x.id !== 'my-chrome') && r.cfg.pages[1].tiles.length === 1);
+  check('a contextual page does not count as a source', home1.some((x) => x.label === 'Outlook' && x.id.startsWith('home-outlook')));
+  // already there: nothing added, and a second run changes nothing
+  const again = addHomeTiles(JSON.parse(JSON.stringify(r.cfg)));
+  check('running twice adds nothing', again.added.length === 0 && again.cfg.pages[0].tiles.length === home1.length, again.added);
+  check('ids stay unique', new Set(r.cfg.pages.flatMap((p) => p.tiles.map((x) => x.id))).size === r.cfg.pages.flatMap((p) => p.tiles).length);
+  // the shipped defaults already carry them, and survive validation
+  const d = C.defaults();
+  check('defaults put the three programs on the home page', ['Claude Desktop', 'Chrome', 'Outlook'].every((l) => d.pages[0].tiles.some((x) => x.label === l)));
+  check('defaults need nothing more from the helper', addHomeTiles(JSON.parse(JSON.stringify(d))).added.length === 0);
+  // end to end against a real server: the helper saves through the API and the server keeps a backup
+  const dh = path.join(TMP, 'home-tiles-home');
+  const port = 19900 + Math.floor(Math.random() * 90);
+  const env = Object.assign({}, process.env, { HOME: home, USERPROFILE: home, DECK_HOME: dh, DECK_DRY_RUN: '1', DECK_NO_ADB: '1', DECK_PORT: String(port) });
+  fs.mkdirSync(dh, { recursive: true });
+  const seed = C.defaults(); seed.pages[0].tiles = seed.pages[0].tiles.filter((x) => !/^home-/.test(x.id));
+  fs.writeFileSync(path.join(dh, 'config.json'), JSON.stringify(seed));
+  const srv = spawn(process.execPath, [path.join(ROOT, 'deck', 'server.js')], { env, stdio: 'ignore' });
+  try {
+    const portFile = path.join(dh, 'port.txt');
+    for (let i = 0; i < 60 && !fs.existsSync(portFile); i++) await new Promise((r2) => setTimeout(r2, 100));
+    const out = await new Promise((resolve) => { const c = spawn(process.execPath, [path.join(ROOT, 'deck', 'tools', 'home-tiles.js')], { env }); let o = ''; c.stdout.on('data', (x) => { o += x; }); c.on('close', (code) => resolve({ o, code })); });
+    const key = fs.readFileSync(path.join(dh, 'key.txt'), 'utf8').trim();
+    const cfg = (await req(port, 'GET', '/api/config', { headers: { 'x-deck-key': key } })).json;
+    check('helper run: Claude Desktop, Chrome and Outlook now lead the first page', out.code === 0 && cfg.pages[0].tiles.slice(0, 3).map((x) => x.label).join() === 'Claude Desktop,Chrome,Outlook', out.o);
+    check('helper run keeps a backup of the previous save', fs.existsSync(path.join(dh, 'config.bak.json')));
+    const out2 = await new Promise((resolve) => { const c = spawn(process.execPath, [path.join(ROOT, 'deck', 'tools', 'home-tiles.js')], { env }); let o = ''; c.stdout.on('data', (x) => { o += x; }); c.on('close', (code) => resolve({ o, code })); });
+    check('second helper run says nothing to do', out2.code === 0 && /Nothing to do/.test(out2.o), out2.o);
+  } finally { srv.kill(); }
 }

@@ -52,6 +52,10 @@ Switch the PC on and plug the tablet in: nothing else is needed. Run `deck\win\C
 - **Authorization.** Android revokes a PC's USB debugging approval after 7 days of no use. The PC switches that timeout off on the tablet (`"keepAuthorized": false` leaves it alone).
 - **Check from outside.** `deck\win\Trang-thai.cmd` prints a status table (server, tablet, watchdog, USB power) and exits 0 when all is well. The same facts are at `http://127.0.0.1:7790/api/health`, with no key and no secrets.
 
+## Home screen
+
+A new install starts with Claude Desktop, Chrome and Outlook at the front of the first page. On an existing install, double-click `deck\win\Them-man-hinh-chinh.cmd`: your own tile for each program (on any page) is copied to the front of the first page, a default tile is added when you have none, and nothing is moved or deleted. Run it twice and the second run does nothing. Undo on the tablet: Settings, "Khôi phục bản trước".
+
 ## Responsiveness
 
 - A tap focuses the app's open window, or starts the app and brings its window forward as soon as it appears (up to 15 s, so slow starters such as Excel still land in front). Web tiles bring forward the browser window that got the new tab.

@@ -51,6 +51,9 @@ module.exports = {
     {
       id: 'work', name: 'Công việc', icon: 'briefcase',
       tiles: [
+        T('home-claude-desktop', 'Claude Desktop', 'letter:C', 'coral', { type: 'app', path: '%LOCALAPPDATA%\\AnthropicClaude\\claude.exe', focus: { process: '^claude$' } }),
+        T('home-chrome', 'Chrome', 'globe', 'amber', { type: 'app', path: 'chrome.exe', focus: { process: '^chrome$' } }),
+        T('home-outlook', 'Outlook', 'mail', 'blue', { type: 'app', path: 'outlook.exe', focus: { process: '^OUTLOOK$' } }),
         T('gmail', 'Gmail', 'mail', 'coral', url('https://mail.google.com/')),
         T('calendar', 'Lịch', 'calendar', 'blue', url('https://calendar.google.com/')),
         T('drive', 'Drive', 'folder', 'amber', url('https://drive.google.com/')),
