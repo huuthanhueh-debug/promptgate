@@ -7,3 +7,9 @@ Thumbs.db
 _handoff/
 Code B*/
 *recovery-codes*
+deck/my-config.json
+deck/tools/
+deck/win/node-path.txt
+deck/android/build/
+*.apk
+*.jks

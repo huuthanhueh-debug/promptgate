@@ -1,5 +1,58 @@
 # Changelog
 
+## Unreleased — Deck
+- New `deck/`: PromptGate Deck turns an Android tablet on a USB-C cable into a touch control panel for a Windows PC.
+  - Zero-dependency Node server on `127.0.0.1`; the tablet connects through `adb reverse`, and every call needs a pairing key.
+  - A long-running PowerShell agent (`deck/win/agent.ps1`) opens apps, focuses windows, sends key combos and pastes text.
+- Tablet UI (installable web app):
+  - swipeable pages of buttons;
+  - focus-or-launch for apps;
+  - a strip that follows the foreground app (Excel, Word, Zoom, Teams, Explorer, AI chats);
+  - "frequent at this hour" buttons learned from use;
+  - one-tap AI actions on the PC selection;
+  - prompt templates with live PromptGate scoring and an "Upgrade" button;
+  - lunar date and countdowns;
+  - on-tablet editor for buttons and pages, with undo of the last save.
+- AI token usage from local logs:
+  - Claude Code (exact, deduplicated by message and request id), Codex CLI and Gemini CLI;
+  - today, 7 and 30 days, by tool, model and project;
+  - Claude's 5-hour window: time left, burn rate, projection, and comparison with earlier peaks;
+  - API-equivalent cost at published prices.
+  - Web chats are listed as not measurable.
+- Windows install: `deck\win\Cai-dat.cmd` checks Node.js, downloads Android platform-tools, adds autostart and a desktop icon. `Go-cai-dat.cmd` removes them.
+- Tests: `tests/deck.js` (lunar calendar, key combos, pricing, log parsing on fixtures, config validation, dry-run actions, server end to end; on Windows also the real PowerShell agent), wired into CI.
+- Home screen: Claude Desktop, Chrome and Outlook lead the first page of a new install. For an existing install, `deck\win\Them-man-hinh-chinh.cmd` (`deck/tools/home-tiles.js`) copies your own tile for each (or adds a default one) to the front of the first page, saves through the running server (previous save kept), and does nothing when they are already there.
+- Always on, second pass (no manual replug, rerun or app restart):
+  - `Start-Deck.vbs` supervises the server and restarts it after a crash; a Task Scheduler watchdog every 5 min restarts the launcher; USB selective suspend is turned off.
+  - adb heal ladder for an `offline` tablet (reconnect, then restart the adb server), rebuild of all mappings after PC sleep, periodic check that the port mapping still answers.
+  - The page watches a 10 s server heartbeat and reconnects when the stream goes silent; service worker cache `deck-shell-v4`.
+  - Android app 1.1.0 (versionCode 2): waits and retries on HTTP errors, recovers from a killed web view. The PC installs or updates it from `deck/app` (`installApp`).
+  - `/api/health` (no key, no secrets) and `deck\win\Trang-thai.cmd` for an outside check.
+  - `Kiem-tra.cmd` now also sets up the Startup and Desktop shortcuts, the watchdog and USB power; `Go-cai-dat.cmd` removes the watchdog too.
+- Responsiveness (tap on the tablet → app in front on the PC):
+  - One `launch` call per tap: focus the open window if there is one, otherwise start the program. For a few seconds after a start, a watcher thread brings the program's window to the front once it appears, including the browser window that received a new tab. It stops when a newer tap arrives or the user picks another window.
+  - Focus escalates only as far as needed: plain request after a zero-length mouse input, shared input queue, Alt, Alt+Tab call. The same input wakes a sleeping display.
+  - Window lookup moved into C# with `QueryFullProcessImageName`; it no longer enumerates every process per window. Store apps resolve to their own process (Calculator, Settings).
+  - Web tiles with a title pattern only look at browser windows, so a terminal titled "claude" is never picked.
+  - USB: plug and unplug are seen at once (`adb track-devices`); a lost port mapping is restored; a re-plug no longer stacks browser tabs (the open page reconnects, and Chrome reuses its tab).
+  - HTTP keep-alive of 10 minutes, no Nagle delay, a 15 s keep-warm ping, 0.8 s reconnect, and `/api/*` routed past the service worker so an idle worker never delays a tap.
+  - Settings shows cable round trip and the last tap's total and PC time, with a 20-ping "Đo độ nhạy" test.
+- Android app (`deck/android`, `PromptGate-Deck.apk`):
+  - a full-screen window onto the deck: no address bar, screen kept on, immersive mode, and a "waiting for PC" screen that retries every 1.5 s while the cable is out;
+  - no permission except network; it loads only `127.0.0.1` / `localhost` (plain http allowed for those two only) and refuses every other address;
+  - the server starts the app when it is installed on the tablet (Chrome otherwise); the address with the pairing key is remembered, so the launcher icon works alone;
+  - built with `deck/android/build.sh` from the command-line SDK tools (no Gradle), signed with a local key kept outside the repository.
+- Always on: the launcher restarts the server if it dies (waits 3 s, growing to 60 s; `Cai-dat.cmd -Uninstall` stops the launcher first); `Kiem-tra.cmd` also sets up the start-with-Windows shortcut and desktop icon; the PC reopens the deck on a plugged-in tablet that lost it (`keepOpen`, default on); the tablet's adb authorization timeout is switched off (`keepAuthorized`, default on); a stopped watcher no longer opens the tablet.
+- Port: the deck now uses 7790 (7788 is the office widget's). Older configs on 7788 move to 7790. If a port is held by another program the server tries the next one (up to +9), logs it, writes `port.txt`, and the adb mapping and tablet address follow; a second start still detects a running deck and exits.
+- `deck\win\Kiem-tra.cmd`: one double-click checks every link (Node.js, server, adb, USB permission, port mapping, app installed, tablet reaches the deck), repairs what it can, and writes a report without the pairing key.
+- Light on weak tablets (Galaxy Tab A7 Lite class):
+  - Lite mode, on by itself when the browser reports 4 GB of RAM or less: flat tiles, no shadows, no looping animations, instant page change on tab tap. Settings → "Chế độ nhẹ" sets Auto, On or Off per device.
+  - The tablet redraws a part only when its markup changed; the PC card updates its figures in place; nothing is drawn while the screen is off, and one redraw catches up on return.
+  - The clock wakes once a minute instead of every 20 s; the cable latency moved out of the status chip, which no longer redraws every 15 s.
+  - The server sends PC load only when a figure moves (3 points of CPU, 2 of RAM) or once a minute.
+  - Be Vietnam Pro is served by the PC (`deck/public/fonts`, SIL OFL 1.1) and kept by the service worker: the first screen no longer waits for Google Fonts, and the deck works on a tablet without internet.
+  - Cards, tiles and the strip are layout-contained, so a change inside one does not re-lay out the rest.
+
 ## 1.4.0 — 2026-11-26 — spelling and handoff
 - Spelling auto-fix for English and Vietnamese (`scripts/lib/spell.js`), shared by every edition through `cleanFiller()`: common typos, teen-code shorthand (`ko` → `không`), Vietnamese tone marks on the wrong vowel (`cuả` → `của`, `sưả` → `sửa`), Telex keys left unconverted (`YTooi` → `Tôi`), and `i`/`im` → `I`/`I'm` in English text only. Code spans, URLs, paths and file names are never touched.
 - Where you see it: the plugin's suggest prompt tells Claude to fix spelling in all three versions; the tray popup lists each fix (`Spelling fixed: a → b`) and A/B/C use the corrected words; the claude.ai extension rewrites with the same fixer.
