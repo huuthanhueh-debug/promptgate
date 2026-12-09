@@ -3,8 +3,8 @@
      (adb reverse). The app asks for no permission and talks only to 127.0.0.1 / localhost. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.promptgate.deck"
-    android:versionCode="2"
-    android:versionName="1.1.0">
+    android:versionCode="3"
+    android:versionName="1.2.0">
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
     <!-- Needed to reach the PC through the cable (127.0.0.1) and for the favicons of "LOGO" buttons. -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -14,12 +14,15 @@
         android:allowBackup="false"
         android:networkSecurityConfig="@xml/network_security_config"
         android:hardwareAccelerated="true"
-        android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
+        android:theme="@style/DeckTheme">
+        <!-- No Safe Browsing look-up before the page: the deck only talks to the PC, and the check slows a cold start. -->
+        <meta-data android:name="android.webkit.WebView.EnableSafeBrowsing" android:value="false" />
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTask"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density|fontScale|layoutDirection|locale"
+            android:alwaysRetainTaskState="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|touchscreen|colorMode|mcc|mnc|uiMode|density|fontScale|layoutDirection|locale"
             android:windowSoftInputMode="adjustResize"
             android:screenOrientation="sensorLandscape">
             <intent-filter>

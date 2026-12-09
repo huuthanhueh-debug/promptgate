@@ -30,9 +30,9 @@ public class DeckClient extends WebViewClient {
         if (r.isForMainFrame() && res != null && res.getStatusCode() >= 400) fail(v);
     }
 
-    /** The web view's process was killed (low memory on a small tablet): start the screen again instead of dying. */
+    /** The web view's process was killed (low memory on a small tablet): swap in a new web view, the screen stays. */
     @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
-        app.recreate(); // WebView callbacks run on the UI thread
+        app.renderGone(); // WebView callbacks run on the UI thread
         return true;
     }
 

@@ -313,6 +313,20 @@ async function serverTests(home) {
     check('page replaces a silent or closed stream (heartbeat watchdog), cache bumped', /STALE_MS/.test(appJs) && /on\('hb'/.test(appJs) && /readyState === 2/.test(appJs) && /deck-shell-v4/.test(swJs));
     const dc = fs.readFileSync(path.join(ROOT, 'deck', 'android', 'src', 'com', 'promptgate', 'deck', 'DeckClient.java'), 'utf8');
     check('app waits on HTTP errors and recovers from a killed web view', /onReceivedHttpError/.test(dc) && /onRenderProcessGone/.test(dc) && !/new Runnable/.test(dc));
+    const AND = path.join(ROOT, 'deck', 'android');
+    const ma = fs.readFileSync(path.join(AND, 'src', 'com', 'promptgate', 'deck', 'MainActivity.java'), 'utf8');
+    const mf = fs.readFileSync(path.join(AND, 'AndroidManifest.xml'), 'utf8');
+    const jsrc = [ma, dc, fs.readFileSync(path.join(AND, 'src', 'com', 'promptgate', 'deck', 'Guard.java'), 'utf8')];
+    check('Back no longer leaves on one press (twice within 2 s does)', /Guard\.leaveOnBack/.test(ma) && !/onBackPressed\(\)\s*\{\s*moveTaskToBack/.test(ma));
+    check('a killed web view is swapped in place, the activity is never recreated', /renderGone\(\)/.test(dc) && !jsrc.some((x) => /recreate\(\)/.test(x.replace(/\/\/.*$/gm, ''))) && /rebuildWeb\(\)/.test(ma));
+    check('web view keeps foreground importance and the page pauses only when stopped', /setRendererPriorityPolicy\(WebView\.RENDERER_PRIORITY_IMPORTANT, false\)/.test(ma) && /onStop\(\)[^\n]*web\.onPause/.test(ma) && !/onPause\(\)\s*\{[^}]*web\.onPause/.test(ma));
+    check('edge swipes are left to the deck where Android allows', /setSystemGestureExclusionRects/.test(ma) && /SDK_INT < 29/.test(ma));
+    check('manifest: Safe Browsing off, dark window, more config changes handled, task state kept', /EnableSafeBrowsing"[^>]*value="false"/.test(mf) && /@style\/DeckTheme/.test(mf) && /navigation\|touchscreen/.test(mf) && /alwaysRetainTaskState="true"/.test(mf) && /windowBackground/.test(fs.readFileSync(path.join(AND, 'res', 'values', 'styles.xml'), 'utf8')));
+    check('no inner, anonymous or lambda classes in the app (d8 cannot take them)', !jsrc.some((x) => /new\s+[\w.]+(<[^>]*>)?\([^)]*\)\s*\{/.test(x) || /->/.test(x.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, ''))));
+    const code = Number(/versionCode="(\d+)"/.exec(mf)[1]);
+    check('the version the PC installs matches the manifest', Number(fs.readFileSync(path.join(ROOT, 'deck', 'app', 'version.txt'), 'utf8').trim()) === code && code >= 3, code);
+    check('the PC tells the watcher when the last tablet page leaves', /res\.tablet && adb\) adb\.nudge\(\)/.test(fs.readFileSync(path.join(ROOT, 'deck', 'server.js'), 'utf8')));
+    javaChecks(AND);
     check('no looping animation in lite mode', /\.lite \.editing \.tile:not\(\.ghost\) \{ animation: none;/.test(css) && /\.lite \.conn\.bad \.dot \{ animation: none; \}/.test(css));
     const trav = await req(port, 'GET', '/..%2f..%2fserver.js');
     check('path traversal blocked', trav.status === 403 || trav.status === 404);
@@ -347,6 +361,9 @@ const setState = (s) => { if (stateFile) fs.writeFileSync(stateFile, s); };
 if (a[0] === 'devices') console.log('List of devices attached\\nR9TAB123 ' + state() + ' usb:1-1 product:gta7lite model:SM_T225 device:gta7lite transport_id:3\\n');
 else if (a[0] === 'reconnect') { if (process.env.FAKE_ADB_HEAL === 'reconnect') setState('device'); }
 else if (a[0] === 'kill-server') { if (process.env.FAKE_ADB_HEAL === 'kill') setState('device'); }
+else if (a.includes('pidof')) { if (process.env.FAKE_ADB_PID) console.log(process.env.FAKE_ADB_PID); else process.exit(1); }
+else if (a.some((x) => x.includes('ResumedActivity'))) console.log('  mResumedActivity: ActivityRecord{1a2b u0 ' + (process.env.FAKE_ADB_TOP || 'com.sec.android.app.launcher/.Home') + ' t7}');
+else if (a.includes('exit-info')) { if (process.env.FAKE_ADB_EXIT) console.log('  ApplicationExitInfo #0:\\n    timestamp=2026-12-09 10:01:02.345 pid=4321 realUid=10234\\n    process=com.promptgate.deck reason=' + process.env.FAKE_ADB_EXIT + ' (X) subreason=0 status=0'); }
 else if (a.includes('dumpsys')) console.log('    versionCode=' + (process.env.FAKE_ADB_VERSION || '1') + ' minSdk=24 targetSdk=34');
 else if (a.includes('install')) console.log('Success');
 else if (a[0] === 'track-devices') { process.stdout.write('0000'); setInterval(() => {}, 1000); }
@@ -433,6 +450,30 @@ else if (a.includes('--list')) console.log('UsbFfs tcp:' + process.env.FAKE_ADB_
   check('current app on the tablet → left alone', !/ install /.test(inst3.log) && inst3.status.devices[0].app === 'installed', inst3.log);
   const inst4 = await scenario('inst-off', { over: { installApp: false }, opts: { appDir }, ms: 1500 });
   check('installApp off → never installs', !/ install /.test(inst4.log), inst4.log);
+
+  // The app keeps leaving or dying: keep it awake, notice quickly, and record why.
+  const alive = await scenario('alive', { env: { FAKE_ADB_APP: '1', FAKE_ADB_VERSION: '3' }, ms: 1500 });
+  check('plug-in asks Android not to sleep the app (battery whitelist, background allowed, active bucket)', /cmd deviceidle whitelist \+com\.promptgate\.deck/.test(alive.log) && /cmd appops set com\.promptgate\.deck RUN_ANY_IN_BACKGROUND allow/.test(alive.log) && /cmd appops set com\.promptgate\.deck RUN_IN_BACKGROUND allow/.test(alive.log) && /am set-standby-bucket com\.promptgate\.deck active/.test(alive.log), alive.log);
+  check('keep-awake is applied once and reported once', (alive.log.match(/deviceidle whitelist/g) || []).length === 1 && alive.logs.filter((m) => /keep the deck app awake: 4\/4/.test(m)).length === 1, alive.logs);
+  const aliveOff = await scenario('alive-off', { over: { keepAlive: false }, ms: 1500 });
+  check('keepAlive off → no battery or standby settings touched', !/deviceidle|appops|set-standby-bucket/.test(aliveOff.log), aliveOff.log);
+  const again = await scenario('alive-again', { opts: { aliveEveryMs: 500 }, ms: 2600 });
+  check('keep-awake settings are applied again from time to time (standby buckets decay)', (again.log.match(/deviceidle whitelist/g) || []).length >= 2, again.log);
+  const gone = await scenario('gone-dead', { env: { FAKE_ADB_APP: '1', FAKE_ADB_VERSION: '3', FAKE_ADB_EXIT: '3' }, opts: { keepGraceMs: 300, keepEveryMs: 600 }, ms: 2600 });
+  check('app process dead → reopened, and the log names the cause (Android recorded LOW_MEMORY)', gone.logs.some((m) => /app: dead, last exit: LOW_MEMORY at 2026-12-09 10:01:02/.test(m)) && gone.status.devices[0].appState === 'dead' && /^LOW_MEMORY/.test(gone.status.devices[0].lastExit) && gone.status.devices[0].reopened >= 1, gone);
+  const bg = await scenario('gone-bg', { env: { FAKE_ADB_APP: '1', FAKE_ADB_VERSION: '3', FAKE_ADB_PID: '4321' }, opts: { keepGraceMs: 300, keepEveryMs: 600 }, ms: 2600 });
+  check('app running but not in front (Back, Home, another app) → reported as background and brought back', bg.logs.some((m) => /app: background/.test(m)) && bg.status.devices[0].appState === 'background' && (bg.log.match(/am start -n/g) || []).length >= 2, bg);
+  const fg = await scenario('gone-fg', { env: { FAKE_ADB_APP: '1', FAKE_ADB_VERSION: '3', FAKE_ADB_PID: '4321', FAKE_ADB_TOP: 'com.promptgate.deck/.MainActivity' }, opts: { keepGraceMs: 300, keepEveryMs: 600 }, ms: 2600 });
+  check('app in front but its page is silent → reported as foreground', fg.logs.some((m) => /app: foreground/.test(m)) && fg.status.devices[0].appState === 'foreground', fg.logs);
+  const nud = await scenario('nudge', { env: { FAKE_ADB_APP: '1', FAKE_ADB_VERSION: '3' }, opts: { pollMs: 60000, keepGraceMs: 400, keepEveryMs: 300 }, ms: 400, hook: async (w) => {
+    await new Promise((r) => setTimeout(r, 900));
+    w.lastSeenOnline = Date.now() - 10000; for (const d of w.devices.values()) d.lastOpen = Date.now() - 10000;
+    w.nudge();
+    await new Promise((r) => setTimeout(r, 1500));
+  } });
+  check('last page leaves → looked at once the grace is over, without waiting for the next poll', nud.logs.some((m) => /has no deck page/.test(m)) && (nud.log.match(/am start -n/g) || []).length >= 2, nud.logs);
+  const { exitReason } = require(path.join(ROOT, 'deck', 'lib', 'adb.js'));
+  check('exit reasons are read from the Android dump', exitReason('x reason=10 (USER REQUESTED) y timestamp=2026-01-02 03:04:05.6') === 'USER_REQUESTED at 2026-01-02 03:04:05' && exitReason('reason=4') === 'CRASH' && exitReason('reason=99') === 'reason 99' && exitReason('') === '');
 }
 
 async function agentTest() {
@@ -521,4 +562,38 @@ async function homeTilesTest(home) {
     const out2 = await new Promise((resolve) => { const c = spawn(process.execPath, [path.join(ROOT, 'deck', 'tools', 'home-tiles.js')], { env }); let o = ''; c.stdout.on('data', (x) => { o += x; }); c.on('close', (code) => resolve({ o, code })); });
     check('second helper run says nothing to do', out2.code === 0 && /Nothing to do/.test(out2.o), out2.o);
   } finally { srv.kill(); }
+}
+
+// The pure decisions of the app run on a plain JVM; the whole app is compiled when an Android SDK is around.
+function javaChecks(AND) {
+  const { spawnSync } = require('child_process');
+  if (spawnSync('javac', ['-version'], { encoding: 'utf8' }).error) { console.log('  skip java checks (no JDK)'); return; }
+  const dir = fs.mkdtempSync(path.join(TMP, 'java-'));
+  const pkg = path.join(dir, 'src', 'com', 'promptgate', 'deck'); fs.mkdirSync(pkg, { recursive: true });
+  fs.copyFileSync(path.join(AND, 'src', 'com', 'promptgate', 'deck', 'Guard.java'), path.join(pkg, 'Guard.java'));
+  fs.writeFileSync(path.join(pkg, 'GuardTest.java'), `package com.promptgate.deck;
+public class GuardTest {
+  static int bad = 0;
+  static void eq(String n, Object a, Object b) { if (!a.equals(b)) { bad++; System.out.println("BAD " + n + ": " + a + " != " + b); } }
+  public static void main(String[] x) {
+    eq("first back stays", Guard.leaveOnBack(1000, 0, 2000), false);
+    eq("second back inside the window leaves", Guard.leaveOnBack(2500, 1000, 2000), true);
+    eq("second back too late stays", Guard.leaveOnBack(4000, 1000, 2000), false);
+    eq("clock going backwards stays", Guard.leaveOnBack(500, 1000, 2000), false);
+    eq("first death rebuilds now", Guard.rebuildDelay(5000, 0, 30000, 3000), 0L);
+    eq("quick second death waits", Guard.rebuildDelay(8000, 5000, 30000, 3000), 3000L);
+    eq("old death does not matter", Guard.rebuildDelay(50000, 5000, 30000, 3000), 0L);
+    System.out.println(bad == 0 ? "OK" : "FAILED");
+    System.exit(bad == 0 ? 0 : 1);
+  }
+}`);
+  const out = path.join(dir, 'out'); fs.mkdirSync(out);
+  const c = spawnSync('javac', ['-nowarn', '-d', out, path.join(pkg, 'Guard.java'), path.join(pkg, 'GuardTest.java')], { encoding: 'utf8' });
+  const r = c.status === 0 ? spawnSync('java', ['-cp', out, 'com.promptgate.deck.GuardTest'], { encoding: 'utf8' }) : c;
+  check('Back and web-view-restart rules behave (run on a plain JVM)', c.status === 0 && r.status === 0 && /OK/.test(r.stdout), (c.stdout || '') + (r.stdout || '') + (r.stderr || ''));
+  const sdk = [process.env.ANDROID_HOME, process.env.ANDROID_SDK_ROOT, '/root/android-sdk'].find((p) => p && fs.existsSync(path.join(p, 'platforms', 'android-34', 'android.jar')));
+  if (!sdk) { console.log('  skip full app compile (no Android SDK)'); return; }
+  const files = []; (function walk(d) { for (const f of fs.readdirSync(d)) { const q = path.join(d, f); if (fs.statSync(q).isDirectory()) walk(q); else if (q.endsWith('.java')) files.push(q); } })(path.join(AND, 'src'));
+  const all = spawnSync('javac', ['-nowarn', '--release', '8', '-classpath', path.join(sdk, 'platforms', 'android-34', 'android.jar'), '-d', path.join(dir, 'all'), ...files], { encoding: 'utf8' });
+  check('the whole Android app compiles against Android 14', all.status === 0, all.stderr);
 }

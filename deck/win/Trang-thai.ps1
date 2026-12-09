@@ -90,6 +90,8 @@ function Get-Rows {
     elseif ([string]$d.app -eq 'install-failed') { [void]$rows.Add((New-Row 'Deck app on the tablet' 'warn' 'automatic install failed; the deck opens in Chrome instead' 'Install PromptGate-Deck.apk by hand (see the guide).')) }
     else { [void]$rows.Add((New-Row 'Deck app on the tablet' 'warn' 'not installed or not checked yet' '')) }
 
+    if ([string]$d.lastExit -ne '') { [void]$rows.Add((New-Row 'Why the app last stopped' 'warn' ([string]$d.lastExit + ', reopened ' + [string]$d.reopened + ' time(s) this run') 'LOW_MEMORY or USER_REQUESTED: see "Samsung settings" in the guide.')) }
+
     if ($h.tablet.connected) { [void]$rows.Add((New-Row 'Deck page open on the tablet' 'ok' 'the tablet is showing the deck' '')) }
     else { [void]$rows.Add((New-Row 'Deck page open on the tablet' 'fail' 'tablet is not showing the deck yet' 'The PC opens it by itself within about 30 seconds.')) }
     return $rows

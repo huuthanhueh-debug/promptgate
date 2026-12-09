@@ -38,7 +38,8 @@ class AdbWatcher {
     this.verifyMs = opts.verifyMs || 10000;       // is the port mapping still there?
     this.healAfterMs = opts.healAfterMs || 4000;    // a device stuck offline this long gets nudged
     this.lastTick = Date.now();                    // a big gap between ticks means the PC slept
-    this.keepGraceMs = opts.keepGraceMs || 8000;  // a tablet that just reconnects by itself needs no help
+    this.keepGraceMs = opts.keepGraceMs || 5000;  // a tablet that just reconnects by itself needs no help
+    this.aliveEveryMs = opts.aliveEveryMs || 30 * 60000; // how often the "never put this app to sleep" settings are applied again
     this.keepEveryMs = opts.keepEveryMs || 20000; // never reopen more often than this
   }
   start() {
@@ -47,7 +48,7 @@ class AdbWatcher {
     this.track();
   }
   stop() {
-    this.stopped = true; clearInterval(this.timer);
+    this.stopped = true; clearInterval(this.timer); clearTimeout(this.nudgeT);
     if (this.tracker) { try { this.tracker.kill(); } catch (_) { /* gone */ } }
   }
   // `adb track-devices` prints the device list every time it changes. Any output means "look now".
@@ -70,7 +71,7 @@ class AdbWatcher {
     p.on('exit', () => ended(false));
   }
   status() {
-    return { available: this.available, adb: this.adb, devices: [...this.devices.entries()].map(([serial, d]) => ({ serial, state: d.state, model: d.model, ready: d.ready, error: d.error, app: d.app || null, readyAt: d.readyAt || null, lastOpen: d.lastOpen || null })) };
+    return { available: this.available, adb: this.adb, devices: [...this.devices.entries()].map(([serial, d]) => ({ serial, state: d.state, model: d.model, ready: d.ready, error: d.error, app: d.app || null, readyAt: d.readyAt || null, lastOpen: d.lastOpen || null, appState: d.appState || null, lastExit: d.lastExit || null, reopened: d.reopened || 0 })) };
   }
   async tick() {
     if (this.busy) { this.again = true; return; }
@@ -108,6 +109,7 @@ class AdbWatcher {
       }
       for (const s of [...this.devices.keys()]) if (!seen.has(s)) { this.devices.delete(s); this.opts.log('tablet disconnected: ' + s); this.changed(); }
       if (Date.now() - this.lastVerify > this.verifyMs) { this.lastVerify = Date.now(); await this.verify(); }
+      for (const [serial, d] of this.devices) if (d.state === 'device' && d.ready && Date.now() - (d.aliveAt || 0) > this.aliveEveryMs) await this.keepAlive(serial, d, this.opts.cfg());
       this.keep();
     } finally {
       this.busy = false;
@@ -128,9 +130,59 @@ class AdbWatcher {
       if (d.state !== 'device' || !d.ready) continue;
       if (now - (d.lastOpen || 0) < this.keepEveryMs) continue;
       d.lastOpen = now;
-      this.opts.log('tablet has no deck page, opening it again: ' + serial);
-      this.openDeck(serial, cfg, String(this.opts.port));
+      this.reopen(serial, d, cfg);
     }
+  }
+  // The last deck page just left: look again once the page has had its own chance to reconnect,
+  // instead of waiting for the next poll.
+  nudge() {
+    if (this.stopped) return;
+    clearTimeout(this.nudgeT);
+    this.nudgeT = setTimeout(() => this.keep(), this.keepGraceMs + 300);
+  }
+  // Opens the deck again and records why it was gone, so a tablet that keeps losing the app says why
+  // (killed for memory, swiped away, crashed) in the log and in /api/health.
+  async reopen(serial, d, cfg) {
+    const state = await this.probeApp(serial, d);
+    d.reopened = (d.reopened || 0) + 1;
+    this.opts.log(`tablet has no deck page (app: ${state}${d.lastExit ? ', last exit: ' + d.lastExit : ''}), opening it again: ${serial}`);
+    this.changed();
+    await this.openDeck(serial, cfg, String(this.opts.port), 0); // keep() already waited out the grace: no second wait
+    if (state === 'dead') this.keepAlive(serial, d, cfg);
+  }
+  // 'foreground' (shown), 'background' (running, not shown: left by Back, Home or another app), 'dead'
+  // (no process: killed or crashed), 'missing' (not installed). For a dead process the reason Android
+  // recorded for the last exit is read as well (ApplicationExitInfo, Android 11 and later).
+  async probeApp(serial, d) {
+    const pm = await run(this.adb, ['-s', serial, 'shell', 'pm', 'path', APP_ID], 4000);
+    if (!(pm.ok && pm.out.includes('package:'))) return (d.appState = 'missing');
+    const pid = await run(this.adb, ['-s', serial, 'shell', 'pidof', APP_ID], 4000);
+    if (!(pid.ok && /\d/.test(pid.out))) {
+      d.appState = 'dead';
+      const x = await run(this.adb, ['-s', serial, 'shell', 'dumpsys', 'activity', 'exit-info', APP_ID], 8000);
+      const why = exitReason(x.out);
+      if (why) d.lastExit = why;
+      return d.appState;
+    }
+    const top = await run(this.adb, ['-s', serial, 'shell', 'dumpsys activity activities | grep -E "ResumedActivity"'], 8000);
+    d.appState = top.out.includes(APP_ID + '/') ? 'foreground' : 'background';
+    return d.appState;
+  }
+  // Keep Android from putting the deck app to sleep: out of the battery optimisations, allowed to run
+  // in the background, in the "active" standby bucket. Each step is allowed to fail (older Android,
+  // a vendor that refuses); nothing here is needed for the deck to work. `keepAlive: false` turns it off.
+  async keepAlive(serial, d, cfg) {
+    d.aliveAt = Date.now();
+    if (cfg.keepAlive === false || this.stopped) return;
+    const sh = (...a) => run(this.adb, ['-s', serial, 'shell', ...a], 6000);
+    const steps = [
+      sh('cmd', 'deviceidle', 'whitelist', '+' + APP_ID),
+      sh('cmd', 'appops', 'set', APP_ID, 'RUN_IN_BACKGROUND', 'allow'),
+      sh('cmd', 'appops', 'set', APP_ID, 'RUN_ANY_IN_BACKGROUND', 'allow'),
+      sh('am', 'set-standby-bucket', APP_ID, 'active'),
+    ];
+    const res = await Promise.all(steps);
+    if (!d.aliveLogged) { d.aliveLogged = true; this.opts.log(`keep the deck app awake: ${res.filter((r) => r.ok).length}/${res.length} settings applied`); }
   }
   // A tablet that shows up as offline (the usual state after the PC sleeps) or that stops answering
   // is brought back without anyone touching the cable: first `adb reconnect offline`, then a fresh
@@ -209,6 +261,7 @@ class AdbWatcher {
     // (the "Disable adb authorization timeout" switch in Developer options).
     if (cfg.keepAuthorized && !d.authSet) { d.authSet = true; await run(this.adb, ['-s', serial, 'shell', 'settings', 'put', 'global', 'adb_allowed_connection_time', '0']); }
     if (!quiet) await this.ensureApp(serial, d, cfg);
+    await this.keepAlive(serial, d, cfg);
     if (cfg.autoOpenOnConnect && !quiet) { d.lastOpen = Date.now(); this.openDeck(serial, cfg, port); }
   }
   // The deck app ships next to the server (deck/app). When the tablet has none, or an older one,
@@ -234,9 +287,10 @@ class AdbWatcher {
   }
   // A deck page left open on the tablet reconnects by itself within a second of the mapping coming
   // back; opening it again would only stack another browser tab. Wait briefly, open if nothing came.
-  async openDeck(serial, cfg, port) {
+  async openDeck(serial, cfg, port, waitMs) {
     const online = this.opts.tabletOnline || (() => false);
-    for (let i = 0; i < 16 && !online() && !this.stopped; i++) await new Promise((r) => setTimeout(r, 100));
+    const tries = Math.round((waitMs === undefined ? 1600 : waitMs) / 100);
+    for (let i = 0; i < tries && !online() && !this.stopped; i++) await new Promise((r) => setTimeout(r, 100));
     if (online() || this.stopped) return;
     const url = `http://localhost:${port}/?k=${encodeURIComponent(this.opts.key)}`;
     // The PromptGate Deck app, when installed on the tablet, is the better window: full screen, no
@@ -256,6 +310,15 @@ class AdbWatcher {
 
 const APP_ID = 'com.promptgate.deck';
 
+// The reason of the newest entry in `dumpsys activity exit-info <package>`: "LOW_MEMORY at 2026-12-09 10:01:02".
+const EXIT_NAMES = { 1: 'SELF', 2: 'SIGNALED', 3: 'LOW_MEMORY', 4: 'CRASH', 5: 'CRASH_NATIVE', 6: 'ANR', 7: 'INITIALIZATION_FAILURE', 8: 'PERMISSION_CHANGE', 9: 'EXCESSIVE_RESOURCE_USAGE', 10: 'USER_REQUESTED', 11: 'USER_STOPPED', 12: 'DEPENDENCY_DIED', 13: 'OTHER', 14: 'FREEZER', 15: 'PACKAGE_STATE_CHANGE', 16: 'PACKAGE_UPDATED' };
+function exitReason(text) {
+  const m = /reason=(\d+)/.exec(text || '');
+  if (!m) return '';
+  const at = (/timestamp=(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)/.exec(text) || [])[1];
+  return (EXIT_NAMES[Number(m[1])] || 'reason ' + m[1]) + (at ? ' at ' + at : '');
+}
+
 // deck/app/PromptGate-Deck.apk plus version.txt (its versionCode), when the package carries them.
 function bundledApp(dir) {
   const base = dir || path.join(__dirname, '..', 'app');
@@ -267,4 +330,4 @@ function bundledApp(dir) {
   } catch (_) { return null; }
 }
 
-module.exports = { AdbWatcher, findAdb, bundledApp };
+module.exports = { AdbWatcher, findAdb, bundledApp, exitReason };

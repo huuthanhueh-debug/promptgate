@@ -122,7 +122,7 @@ function health() {
   return {
     ok: true, app: 'promptgate-deck', version: VERSION, pid: process.pid, port, uptimeS: Math.round((now - BOOT) / 1000),
     agent: { kind: agent.status().kind, ready: agent.status().ready },
-    adb: { available: st.available, devices: st.devices.map((d) => ({ state: d.state, model: d.model, ready: d.ready, app: d.app, readyAgoS: ago(d.readyAt), openedAgoS: ago(d.lastOpen), error: d.error })) },
+    adb: { available: st.available, devices: st.devices.map((d) => ({ state: d.state, model: d.model, ready: d.ready, app: d.app, readyAgoS: ago(d.readyAt), openedAgoS: ago(d.lastOpen), appState: d.appState, lastExit: d.lastExit, reopened: d.reopened, error: d.error })) },
     tablet: { connected: tablets > 0, clients: tablets },
     pcPages: clients.size - tablets,
   };
@@ -217,7 +217,7 @@ async function api(req, res, url) {
     clients.add(res);
     log(`client connected (${clients.size})`);
     const ping = setInterval(() => { try { res.write(': ping\n\n'); } catch (_) { /* closed */ } }, 15000);
-    req.on('close', () => { clearInterval(ping); clients.delete(res); });
+    req.on('close', () => { clearInterval(ping); clients.delete(res); if (res.tablet && adb) adb.nudge(); });
     return;
   }
   if (p === '/api/state' && req.method === 'GET') return json(res, 200, state());

@@ -21,6 +21,9 @@
   - Web chats are listed as not measurable.
 - Windows install: `deck\win\Cai-dat.cmd` checks Node.js, downloads Android platform-tools, adds autostart and a desktop icon. `Go-cai-dat.cmd` removes them.
 - Tests: `tests/deck.js` (lunar calendar, key combos, pricing, log parsing on fixtures, config validation, dry-run actions, server end to end; on Windows also the real PowerShell agent), wired into CI.
+- App stays on the deck (Android app 1.2.0, versionCode 3):
+  - Back needs two presses within 2 s; edge strips are left to the deck; a killed web view is rebuilt in place (paused 3 s if it dies twice in 30 s); the page pauses only when the screen is stopped; renderer kept at foreground priority; Safe Browsing look-up off and a dark window background for a faster, flash-free cold start.
+  - PC: `keepAlive` (default on) puts the app on the battery whitelist, allows background running and sets the active standby bucket, again every 30 min; the reopen no longer waits twice and starts about 5 s after the last page leaves (`nudge`); each reopen records the app state (dead, background, foreground) and Android's exit reason in the log, `/api/health` and `Trang-thai.cmd`.
 - Home screen: Claude Desktop, Chrome and Outlook lead the first page of a new install. For an existing install, `deck\win\Them-man-hinh-chinh.cmd` (`deck/tools/home-tiles.js`) copies your own tile for each (or adds a default one) to the front of the first page, saves through the running server (previous save kept), and does nothing when they are already there.
 - Always on, second pass (no manual replug, rerun or app restart):
   - `Start-Deck.vbs` supervises the server and restarts it after a crash; a Task Scheduler watchdog every 5 min restarts the launcher; USB selective suspend is turned off.
