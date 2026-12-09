@@ -77,7 +77,8 @@ class AdbWatcher {
     if (this.busy) { this.again = true; return; }
     this.busy = true; this.again = false;
     try {
-      const r = await run(this.adb, ['devices', '-l'], 6000);
+      // the very first call may have to start the adb server, which is slow on a PC that has just booted
+      const r = await run(this.adb, ['devices', '-l'], this.available === null ? 25000 : 6000);
       if (!r.ok) {
         const missing = /ENOENT|not found|not recognized/i.test(r.err) || r.code === 'ENOENT';
         if (this.available !== false) { this.available = false; this.opts.log('adb unavailable: ' + r.err.trim().slice(0, 200)); this.changed(); }
@@ -257,33 +258,40 @@ class AdbWatcher {
     this.opts.log(`tablet ready: ${serial} ${d.model}`);
     this.changed();
     if (cfg.keepAwake) await run(this.adb, ['-s', serial, 'shell', 'svc', 'power', 'stayon', 'usb']);
+    // Connect first, housekeeping after: nothing below may hold the deck back (a slow `dumpsys`, a hanging
+    // install). Only an app that is not on the tablet at all is put there before the first open.
+    if (!quiet) await this.ensureApp(serial, d, cfg, true);
+    if (cfg.autoOpenOnConnect && !quiet) { d.lastOpen = Date.now(); this.openDeck(serial, cfg, port); }
     // Android drops a PC's USB debugging approval after 7 days without use; 0 switches that timeout off
     // (the "Disable adb authorization timeout" switch in Developer options).
     if (cfg.keepAuthorized && !d.authSet) { d.authSet = true; await run(this.adb, ['-s', serial, 'shell', 'settings', 'put', 'global', 'adb_allowed_connection_time', '0']); }
-    if (!quiet) await this.ensureApp(serial, d, cfg);
+    // An older app is updated now; the update stops the running app, so the deck is opened once more.
+    if (!quiet && await this.ensureApp(serial, d, cfg, false) && cfg.autoOpenOnConnect && !this.stopped) { d.lastOpen = Date.now(); await this.openDeck(serial, cfg, port, 0); }
     await this.keepAlive(serial, d, cfg);
-    if (cfg.autoOpenOnConnect && !quiet) { d.lastOpen = Date.now(); this.openDeck(serial, cfg, port); }
   }
   // The deck app ships next to the server (deck/app). When the tablet has none, or an older one,
   // install it over the cable, once per run, so nobody has to copy an APK by hand.
-  async ensureApp(serial, d, cfg) {
-    if (cfg.installApp === false || d.installTried) return;
+  // Returns true when it installed or updated the app. With onlyMissing it looks no further than "is it there".
+  async ensureApp(serial, d, cfg, onlyMissing) {
+    if (cfg.installApp === false || d.installTried) return false;
     const bundled = bundledApp(this.opts.appDir);
-    if (!bundled) return;
+    if (!bundled) return false;
     const pm = await run(this.adb, ['-s', serial, 'shell', 'pm', 'path', APP_ID], 5000);
     let have = 0;
     if (pm.ok && pm.out.includes('package:')) {
+      d.app = 'installed';
+      if (onlyMissing) return false;
       const dump = await run(this.adb, ['-s', serial, 'shell', 'dumpsys', 'package', APP_ID], 8000);
       have = Number((/versionCode=(\d+)/.exec(dump.out) || [])[1]) || 1;
-      d.app = 'installed';
     } else d.app = 'missing';
-    if (have >= bundled.version) return;
+    if (have >= bundled.version) return false;
     d.installTried = true;
     this.opts.log(`installing the deck app on ${serial} (${have ? 'version ' + have + ' → ' + bundled.version : 'not installed'})`);
     const r = await run(this.adb, ['-s', serial, 'install', '-r', bundled.apk], 90000);
     const ok = r.ok && /Success/i.test(r.out);
     this.opts.log(ok ? 'deck app installed' : 'deck app install failed: ' + (r.out + r.err).trim().replace(/\s+/g, ' ').slice(0, 200));
     d.app = ok ? 'installed' : 'install-failed';
+    return ok;
   }
   // A deck page left open on the tablet reconnects by itself within a second of the mapping coming
   // back; opening it again would only stack another browser tab. Wait briefly, open if nothing came.

@@ -359,23 +359,39 @@ function startLoops() {
 
 server.on('error', (e) => {
   if (e.code === 'EADDRINUSE') {
-    // Busy: our own deck (autostart + a manual start) means leave it alone; another program means
-    // try the next port. The adb mapping and the address handed to the tablet follow the port.
-    http.get({ host: '127.0.0.1', port, path: '/api/ping', timeout: 1500 }, (r) => {
-      let s = ''; r.on('data', (d) => (s += d)); r.on('end', () => {
-        if (/promptgate-deck/.test(s)) {
-          if (process.argv.includes('--open')) openInBrowser(TABLET_URL);
-          console.log(`PromptGate Deck đang chạy sẵn ở cổng ${port}.`);
-          process.exit(0);
-        }
-        nextPort(`port ${port} is held by another program`);
-      });
-    }).on('error', () => nextPort(`port ${port} is busy and silent`));
+    // Busy: our own deck (autostart + a manual start, or the watchdog racing the Startup shortcut) means
+    // leave it alone; another program means try the next port. A holder that is silent for a moment (a
+    // deck still starting, a PC busy with boot) is asked again before it is taken for a stranger, so two
+    // starts at logon can never end up as two decks on two ports. The adb mapping and the address handed
+    // to the tablet follow the port.
+    probeDeck(port, 5, (who) => {
+      if (who === 'deck') {
+        if (process.argv.includes('--open')) openInBrowser(TABLET_URL);
+        console.log(`PromptGate Deck đang chạy sẵn ở cổng ${port}.`);
+        process.exit(0);
+      }
+      if (who === 'free') { log(`port ${port} was freed while checking, taking it`); server.listen(port, host, onListening); return; }
+      nextPort(who === 'other' ? `port ${port} is held by another program` : `port ${port} is busy and silent`);
+    });
     return;
   }
   log('server error: ' + e.message);
   throw e;
 });
+
+// Who holds this port? 'deck' (ours), 'other' (answers, but is not the deck), 'free' (nothing listens
+// any more) or 'silent' (accepts or resets but never answers, after all the tries).
+function probeDeck(p, tries, cb) {
+  let done = false;
+  const again = (why) => { if (done) return; done = true; if (why === 'free') return cb('free'); if (tries > 1) setTimeout(() => probeDeck(p, tries - 1, cb), 700); else cb('silent'); };
+  const r = http.get({ host: '127.0.0.1', port: p, path: '/api/ping', timeout: 1500 }, (res) => {
+    let s = ''; res.on('data', (d) => (s += d));
+    res.on('end', () => { if (done) return; done = true; cb(/promptgate-deck/.test(s) ? 'deck' : 'other'); });
+    res.on('error', () => again('reset'));
+  });
+  r.on('timeout', () => r.destroy(new Error('timeout')));
+  r.on('error', (err) => again(err && err.code === 'ECONNREFUSED' ? 'free' : 'silent'));
+}
 
 function nextPort(why) {
   if (port >= BASE_PORT + 9) { log(`${why}; no free port from ${BASE_PORT} to ${port}, giving up`); console.log(`Cổng ${BASE_PORT} đến ${port} đều bận. Đổi "port" trong ${C.FILES.config}.`); process.exit(1); }

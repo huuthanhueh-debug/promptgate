@@ -21,6 +21,10 @@
   - Web chats are listed as not measurable.
 - Windows install: `deck\win\Cai-dat.cmd` checks Node.js, downloads Android platform-tools, adds autostart and a desktop icon. `Go-cai-dat.cmd` removes them.
 - Tests: `tests/deck.js` (lunar calendar, key combos, pricing, log parsing on fixtures, config validation, dry-run actions, server end to end; on Windows also the real PowerShell agent), wired into CI.
+- Connect after a restart:
+  - The tablet is mapped and the deck opened first; the app check, update, authorization setting and keep-awake settings follow, so a slow `dumpsys` or an install can no longer hold the connection back (a missing app is still installed before the first open).
+  - Two starts at logon (Startup shortcut and the watchdog task) can no longer become two decks on two ports: a port holder that resets or stays silent is asked up to 5 times before it counts as a stranger, a port freed meanwhile is taken, and a request that never answers no longer hangs the start.
+  - The first `adb devices` after boot may take 25 s (it starts the adb server); later ones keep 6 s.
 - App stays on the deck (Android app 1.2.0, versionCode 3):
   - Back needs two presses within 2 s; edge strips are left to the deck; a killed web view is rebuilt in place (paused 3 s if it dies twice in 30 s); the page pauses only when the screen is stopped; renderer kept at foreground priority; Safe Browsing look-up off and a dark window background for a faster, flash-free cold start.
   - PC: `keepAlive` (default on) puts the app on the battery whitelist, allows background running and sets the active standby bucket, again every 30 min; the reopen no longer waits twice and starts about 5 s after the last page leaves (`nudge`); each reopen records the app state (dead, background, foreground) and Android's exit reason in the log, `/api/health` and `Trang-thai.cmd`.

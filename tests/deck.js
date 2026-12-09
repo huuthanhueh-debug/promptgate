@@ -183,8 +183,10 @@ function throws(fn, re) { try { fn(); return false; } catch (e) { return re ? re
   console.log('server end to end');
   await serverTests(home);
   await busyPortTest(home);
+  await logonRaceTest(home);
   console.log('home screen tiles');
   await homeTilesTest(home);
+  if (process.platform !== 'win32') { console.log('restart: PC comes back, tablet still plugged in'); await restartTest(home); }
 
   if (process.platform === 'win32') {
     console.log('windows agent');
@@ -596,4 +598,80 @@ public class GuardTest {
   const files = []; (function walk(d) { for (const f of fs.readdirSync(d)) { const q = path.join(d, f); if (fs.statSync(q).isDirectory()) walk(q); else if (q.endsWith('.java')) files.push(q); } })(path.join(AND, 'src'));
   const all = spawnSync('javac', ['-nowarn', '--release', '8', '-classpath', path.join(sdk, 'platforms', 'android-34', 'android.jar'), '-d', path.join(dir, 'all'), ...files], { encoding: 'utf8' });
   check('the whole Android app compiles against Android 14', all.status === 0, all.stderr);
+}
+
+// A whole PC restart with the tablet left plugged in: a new server process, a new adb server (the old port
+// mappings are gone), and the tablet page asking again. Real server.js, stand-in adb.
+async function restartTest(home) {
+  const dh = path.join(TMP, 'restart-home'); fs.mkdirSync(dh, { recursive: true });
+  const fake = path.join(dh, 'adb'); const logf = path.join(dh, 'adb.log'); const revf = path.join(dh, 'reverse.txt');
+  fs.writeFileSync(fake, `#!${process.execPath}
+const fs = require('fs'); const a = process.argv.slice(2);
+fs.appendFileSync(${JSON.stringify(logf)}, a.join(' ') + '\\n');
+const rev = () => { try { return fs.readFileSync(${JSON.stringify(revf)}, 'utf8').split('\\n').filter(Boolean); } catch (_) { return []; } };
+const slow = (ms, f) => setTimeout(f, ms);
+if (a[0] === 'devices') console.log('List of devices attached\\nR9TAB123 device usb:1-1 model:SM_T225 transport_id:3\\n');
+else if (a.includes('reverse') && a.includes('--list')) rev().forEach((l) => console.log('UsbFfs ' + l));
+else if (a.includes('reverse')) fs.appendFileSync(${JSON.stringify(revf)}, a.filter((x) => /^tcp:/.test(x)).join(' ') + '\\n');
+else if (a[0] === 'track-devices') { process.stdout.write('0000'); setInterval(() => {}, 1000); }
+else if (a.includes('dumpsys') && process.env.FAKE_ADB_SLOW) slow(Number(process.env.FAKE_ADB_SLOW), () => console.log('    versionCode=3'));
+else if (a.includes('dumpsys')) console.log('    versionCode=3');
+else if (a.includes('pm') && a.includes('path')) console.log('package:/data/app/com.promptgate.deck/base.apk');
+`);
+  fs.chmodSync(fake, 0o755);
+  const C = require(path.join(ROOT, 'deck', 'lib', 'config.js'));
+  const c = C.defaults(); c.adbPath = fake;
+  fs.writeFileSync(path.join(dh, 'config.json'), JSON.stringify(c));
+  const port = 19700 + Math.floor(Math.random() * 90);
+  const boot = (extra) => spawn(process.execPath, [path.join(ROOT, 'deck', 'server.js')], { env: Object.assign({}, process.env, { HOME: home, USERPROFILE: home, DECK_HOME: dh, DECK_DRY_RUN: '1', DECK_PORT: String(port), DECK_HB_MS: '300' }, extra || {}), stdio: 'ignore' });
+  const waitFor = async (f, ms) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { try { const v = await f(); if (v) return Date.now() - t0; } catch (_) { /* not yet */ } await new Promise((r) => setTimeout(r, 100)); } return -1; };
+  const adbLog = () => { try { return fs.readFileSync(logf, 'utf8'); } catch (_) { return ''; } };
+  const opened = () => (adbLog().match(/am start/g) || []).length;
+  const pageUp = () => new Promise((resolve) => { // what the tablet page does: open the stream with the key, keep it open
+    const key = fs.readFileSync(path.join(dh, 'key.txt'), 'utf8').trim();
+    const r = require('http').get({ host: '127.0.0.1', port, path: '/api/events?k=' + key, headers: { 'User-Agent': 'Mozilla/5.0 (Linux; Android 14; SM-T220) wv' } }, (res) => { pageUp.res = r; res.on('data', () => {}); resolve(true); });
+    r.on('error', () => resolve(false));
+  });
+  const health = async () => (await req(port, 'GET', '/api/health')).json;
+  let srv = boot();
+  try {
+    let t = await waitFor(async () => (await health()).adb.devices.some((d) => d.ready) && opened() >= 1, 8000);
+    check('cold start: tablet mapped and the deck opened on it', t >= 0 && /reverse tcp:\d+ tcp:\d+/.test(adbLog()), adbLog());
+    check('cold start: connected within 5 s', t >= 0 && t < 5000, t);
+    check('the tablet page connects and the PC sees it', (await pageUp()) && (await waitFor(async () => (await health()).tablet.connected, 3000)) >= 0);
+    // PC restarts: server killed, adb server gone (mappings lost), tablet page still open and retrying
+    pageUp.res.destroy(); srv.kill('SIGKILL'); await new Promise((r) => setTimeout(r, 300));
+    fs.writeFileSync(revf, ''); fs.writeFileSync(logf, '');
+    srv = boot();
+    t = await waitFor(async () => (await health()).adb.devices.some((d) => d.ready) && opened() >= 1, 8000);
+    check('after a restart: mapped again and the deck opened again, nobody touches the cable', t >= 0 && /reverse tcp:\d+ tcp:\d+/.test(adbLog()) && fs.readFileSync(revf, 'utf8').includes('tcp:' + port), adbLog());
+    check('after a restart: same port, same key, so the tablet page reconnects by itself', (await pageUp()) && (await waitFor(async () => (await health()).tablet.connected, 3000)) >= 0);
+    // housekeeping that hangs must not hold the connection back
+    pageUp.res.destroy(); srv.kill('SIGKILL'); await new Promise((r) => setTimeout(r, 300));
+    fs.writeFileSync(revf, ''); fs.writeFileSync(logf, '');
+    srv = boot({ FAKE_ADB_SLOW: '6000' });
+    t = await waitFor(async () => opened() >= 1, 8000);
+    check('slow app check on the tablet (6 s) does not delay opening the deck', t >= 0 && t < 3500, t);
+  } finally { try { pageUp.res && pageUp.res.destroy(); } catch (_) { /* gone */ } srv.kill('SIGKILL'); }
+}
+
+// Two starts at logon (Startup shortcut and the watchdog task): the second must never become a second deck.
+async function logonRaceTest(home) {
+  const base = 19500 + Math.floor(Math.random() * 90);
+  const dh = path.join(TMP, 'race-home'); fs.mkdirSync(dh, { recursive: true });
+  let pings = 0;
+  // A holder that hangs up on the first asks, then answers like a deck that has finished starting.
+  const holder = require('http').createServer((q, r) => {
+    pings += 1;
+    if (pings <= 2) { q.socket.destroy(); return; }
+    r.writeHead(200, { 'Content-Type': 'application/json' }); r.end('{"ok":true,"app":"promptgate-deck","version":"x"}');
+  });
+  await new Promise((r) => holder.listen(base, '127.0.0.1', r));
+  const env = Object.assign({}, process.env, { HOME: home, USERPROFILE: home, DECK_HOME: dh, DECK_DRY_RUN: '1', DECK_NO_ADB: '1', DECK_PORT: String(base) });
+  const c = spawn(process.execPath, [path.join(ROOT, 'deck', 'server.js')], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  let out = ''; c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { out += d; });
+  const code = await new Promise((resolve) => { const t = setTimeout(() => { c.kill(); resolve('hung'); }, 12000); c.on('close', (x) => { clearTimeout(t); resolve(x); }); });
+  const next = await new Promise((resolve) => { const s = require('net').connect(base + 1, '127.0.0.1'); s.on('connect', () => { s.destroy(); resolve(true); }); s.on('error', () => resolve(false)); });
+  holder.close();
+  check('a holder that resets the first checks is asked again, found to be the deck, and the new start leaves it alone', code === 0 && /đang chạy sẵn/.test(out) && pings >= 3 && !next, { code, out, pings, next });
 }
