@@ -24,7 +24,7 @@ done
 "$BT/aapt2" compile --dir "$B/res" -o "$B/res.zip"
 "$BT/aapt2" link -o "$B/base.apk" -I "$JAR" --manifest "$HERE/AndroidManifest.xml" \
   --min-sdk-version 24 --target-sdk-version 34 --version-code 1 --version-name 1.0.0 "$B/res.zip"
-javac -nowarn --release 8 -classpath "$JAR" -d "$B/classes" $(find "$HERE/src" -name '*.java')
+javac -nowarn -encoding UTF-8 --release 8 -classpath "$JAR" -d "$B/classes" $(find "$HERE/src" -name '*.java')
 "$BT/d8" --release --min-api 24 --lib "$JAR" --output "$B/dex" $(find "$B/classes" -name '*.class')
 (cd "$B/dex" && zip -q -j "$B/base.apk" classes.dex)
 "$BT/zipalign" -f -p 4 "$B/base.apk" "$B/aligned.apk"

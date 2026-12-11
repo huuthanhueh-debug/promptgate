@@ -590,13 +590,13 @@ public class GuardTest {
   }
 }`);
   const out = path.join(dir, 'out'); fs.mkdirSync(out);
-  const c = spawnSync('javac', ['-nowarn', '-d', out, path.join(pkg, 'Guard.java'), path.join(pkg, 'GuardTest.java')], { encoding: 'utf8' });
+  const c = spawnSync('javac', ['-nowarn', '-encoding', 'UTF-8', '-d', out, path.join(pkg, 'Guard.java'), path.join(pkg, 'GuardTest.java')], { encoding: 'utf8' });
   const r = c.status === 0 ? spawnSync('java', ['-cp', out, 'com.promptgate.deck.GuardTest'], { encoding: 'utf8' }) : c;
   check('Back and web-view-restart rules behave (run on a plain JVM)', c.status === 0 && r.status === 0 && /OK/.test(r.stdout), (c.stdout || '') + (r.stdout || '') + (r.stderr || ''));
   const sdk = [process.env.ANDROID_HOME, process.env.ANDROID_SDK_ROOT, '/root/android-sdk'].find((p) => p && fs.existsSync(path.join(p, 'platforms', 'android-34', 'android.jar')));
   if (!sdk) { console.log('  skip full app compile (no Android SDK)'); return; }
   const files = []; (function walk(d) { for (const f of fs.readdirSync(d)) { const q = path.join(d, f); if (fs.statSync(q).isDirectory()) walk(q); else if (q.endsWith('.java')) files.push(q); } })(path.join(AND, 'src'));
-  const all = spawnSync('javac', ['-nowarn', '--release', '8', '-classpath', path.join(sdk, 'platforms', 'android-34', 'android.jar'), '-d', path.join(dir, 'all'), ...files], { encoding: 'utf8' });
+  const all = spawnSync('javac', ['-nowarn', '-encoding', 'UTF-8', '--release', '8', '-classpath', path.join(sdk, 'platforms', 'android-34', 'android.jar'), '-d', path.join(dir, 'all'), ...files], { encoding: 'utf8' });
   check('the whole Android app compiles against Android 14', all.status === 0, all.stderr);
 }
 

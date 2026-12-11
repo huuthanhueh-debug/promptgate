@@ -8,7 +8,8 @@ _handoff/
 Code B*/
 *recovery-codes*
 deck/my-config.json
-deck/tools/
+deck/tools/*
+!deck/tools/home-tiles.js
 deck/win/node-path.txt
 deck/android/build/
 *.apk
