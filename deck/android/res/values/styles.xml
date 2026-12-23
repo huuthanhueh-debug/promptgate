@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="deck_bg">#0a0d12</color>
+    <!-- The deck's own dark colour behind the web view, so a cold start shows no white or grey flash. -->
+    <style name="DeckTheme" parent="@android:style/Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:windowBackground">@color/deck_bg</item>
+        <item name="android:colorBackground">@color/deck_bg</item>
+    </style>
+</resources>

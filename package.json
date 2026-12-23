@@ -11,7 +11,10 @@
     "optimize": "node scripts/optimize.js",
     "history": "node scripts/history.js",
     "doctor": "node scripts/doctor.js",
-    "build:ext": "node extension/build.js"
+    "build:ext": "node extension/build.js",
+    "deck": "node deck/server.js",
+    "deck:url": "node deck/server.js --url",
+    "test:deck": "node tests/deck.js"
   },
   "engines": { "node": ">=18" },
   "license": "MIT",

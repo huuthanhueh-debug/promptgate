@@ -110,5 +110,6 @@ Nếu PromptGate giúp bạn tiết kiệm token, một ngôi sao trên GitHub h
 - **Pha 1 (xong, 1.0)**: plugin Claude Code.
 - **Pha 2 (xong, 1.2)**: công cụ chạy nền Windows có phím tắt toàn cục, cùng engine cho app Claude desktop và mọi cửa sổ khác. Bôi đen, nhấn Ctrl+Alt+P, chọn A/B/C. Xem [tray/README.vi.md](tray/README.vi.md); chạy `tray\PromptGate.cmd` hoặc `npm run tray`.
 - **Pha 3 (xong)**: Chrome extension cho claude.ai, [đã có trên Chrome Web Store](https://chromewebstore.google.com/detail/ohfifdheanlidimoffbkbkednifkpiae). Mã nguồn và cài thủ công trong [`extension/`](extension/README.vi.md).
+- **Deck (mới)**: máy tính bảng Android nối cáp USB-C thành bàn điều khiển cho PC. Có nút ứng dụng, dải nút theo ngữ cảnh, mẫu prompt được PromptGate chấm điểm, bảng token AI và âm lịch. Xem [deck/README.vi.md](deck/README.vi.md); cài bằng `deck\win\Cai-dat.cmd`.
 
 MIT © The Quiet Concierge
