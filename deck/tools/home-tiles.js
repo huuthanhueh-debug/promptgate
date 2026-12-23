@@ -16,7 +16,7 @@ const C = require(path.join(__dirname, '..', 'lib', 'config.js'));
 const PROGRAMS = [
   {
     exe: 'claude.exe', process: 'claude',
-    tile: { id: 'home-claude-desktop', label: 'Claude Desktop', icon: 'letter:C', color: 'coral', action: { type: 'app', path: '%LOCALAPPDATA%\\AnthropicClaude\\claude.exe', focus: { process: '^claude$' } } },
+    tile: { id: 'home-claude-desktop', label: 'Claude Desktop', icon: 'letter:C', color: 'coral', action: { type: 'app', path: 'claude://claude.ai/new', focus: { process: '^claude$' } } },
   },
   {
     exe: 'chrome.exe', process: 'chrome',
@@ -106,7 +106,8 @@ function call(port, method, p, key, body) {
   });
 }
 
-async function main() {
+// Runs one change on the saved buttons. change(cfg) returns { cfg, added }; words(added) says what happened.
+async function applyChange(change, nothing, words) {
   const local = C.load();
   const port = readPort(local);
   const key = C.key();
@@ -116,22 +117,24 @@ async function main() {
     if (got.status === 200 && got.json && Array.isArray(got.json.pages)) cfg = got.json;
   } catch (_) { /* server not running: edit the file */ }
 
-  const r = addHomeTiles(cfg || local);
-  if (!r.added.length) { console.log('Nothing to do: Claude Desktop, Chrome and Outlook are already on the first page.'); return 0; }
+  const r = change(cfg || local);
+  if (!r.added.length) { console.log(r.why || nothing); return r.why ? 1 : 0; }
 
   if (cfg) {
     const put = await call(port, 'PUT', '/api/config', key, { config: r.cfg });
     if (put.status !== 200 || !put.json || !put.json.ok) { console.log('The deck refused the change: ' + ((put.json && put.json.message) || put.status)); return 1; }
-    console.log(`Added to the front of the first page: ${r.added.join(', ')}. The tablet shows it now.`);
+    console.log(`${words(r.added)} The tablet shows it now.`);
   } else {
     C.save(r.cfg);
-    console.log(`Added to the front of the first page: ${r.added.join(', ')}. The deck is not running; it shows them at its next start.`);
+    console.log(`${words(r.added)} The deck is not running; it shows them at its next start.`);
   }
   console.log('Undo on the tablet: Settings, "Khoi phuc ban truoc".');
   return 0;
 }
 
-module.exports = { addHomeTiles, PROGRAMS };
+const main = () => applyChange(addHomeTiles, 'Nothing to do: Claude Desktop, Chrome and Outlook are already on the first page.', (a) => `Added to the front of the first page: ${a.join(', ')}.`);
+
+module.exports = { addHomeTiles, applyChange, PROGRAMS };
 
 if (require.main === module) {
   main().then((code) => { process.exitCode = code; }, (e) => { console.log('Could not update the deck: ' + e.message); process.exitCode = 1; });

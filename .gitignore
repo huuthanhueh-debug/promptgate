@@ -10,6 +10,7 @@ Code B*/
 deck/my-config.json
 deck/tools/*
 !deck/tools/home-tiles.js
+!deck/tools/claude-page.js
 deck/win/node-path.txt
 deck/android/build/
 *.apk

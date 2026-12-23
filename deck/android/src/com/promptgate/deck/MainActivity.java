@@ -43,6 +43,7 @@ public class MainActivity extends Activity implements Runnable {
 
     FrameLayout root;
     WebView web;
+    Link link;
     String url;
     boolean failed = false;
     boolean rebuild = false;
@@ -57,6 +58,8 @@ public class MainActivity extends Activity implements Runnable {
         root.setBackgroundColor(Color.parseColor("#0a0d12"));
         setContentView(root);
         url = pick(getIntent());
+        link = new Link(this, getSharedPreferences(PREFS, MODE_PRIVATE), url);
+        new Thread(link, "deck-link").start();
         attachWeb();
         immersive();
     }
@@ -116,6 +119,7 @@ public class MainActivity extends Activity implements Runnable {
     @Override protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
         String next = pick(i);
+        link.address(next);
         if (web == null) { url = next; return; }
         if (!next.equals(url)) { url = next; failed = false; web.loadUrl(url); } // new key: reload; same: leave it
         else if (failed) { handler.removeCallbacks(this); handler.post(this); } // cable just came back
@@ -157,7 +161,7 @@ public class MainActivity extends Activity implements Runnable {
     @Override protected void onStart() { super.onStart(); started = true; if (web != null) web.onResume(); }
     @Override protected void onResume() { super.onResume(); if (failed || rebuild) handler.post(this); }
     @Override protected void onStop() { started = false; if (web != null) web.onPause(); super.onStop(); }
-    @Override protected void onDestroy() { handler.removeCallbacksAndMessages(null); if (web != null) web.destroy(); super.onDestroy(); }
+    @Override protected void onDestroy() { link.end(); handler.removeCallbacksAndMessages(null); if (web != null) web.destroy(); super.onDestroy(); }
 
     /** Back is for leaving, but a swipe from the screen edge (the deck's own page swipes) is also Back: once is ignored. */
     @Override public void onBackPressed() {

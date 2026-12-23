@@ -5,6 +5,9 @@ const { parseCombo } = require('./keys');
 
 const MEDIA_KEYS = { mute: 'VolumeMute', voldown: 'VolumeDown', volup: 'VolumeUp', playpause: 'PlayPause', next: 'MediaNext', prev: 'MediaPrev' };
 const SYSTEM_KEYS = { showdesktop: 'Win+D', taskview: 'Win+Tab', screenshot: 'Win+Shift+S', taskmgr: 'Ctrl+Shift+Esc', explorer: 'Win+E', clipboard: 'Win+V', emoji: 'Win+.' };
+const OLD_CLAUDE = /AnthropicClaude\\(?:app-[^\\]*\\)?claude\.exe$/i;
+const CLAUDE_LINK = /^claude:/i;
+const LINK_MAX = 2000; // Windows cuts or refuses longer addresses
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const pad = (x) => String(x).padStart(2, '0');
 const WEEKDAYS = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
@@ -57,6 +60,9 @@ async function launch(agent, args) {
   try {
     return await agent.call('launch', args, 12000);
   } catch (e) {
+    // Claude Desktop moved: newer installs are a Windows app package with no fixed path, and the old
+    // claude.exe is gone. The claude:// address opens it wherever it is, so older buttons keep working.
+    if (/^NOT_FOUND/.test(e.message) && OLD_CLAUDE.test(String(args.target || ''))) return agent.call('launch', { target: 'claude://claude.ai/new', hint: '^claude$' }, 12000);
     if (/^NOT_FOUND/.test(e.message)) throw new Error(`Không tìm thấy "${args.target}" trên PC. Nhấn giữ nút để sửa đường dẫn.`);
     throw e;
   }
@@ -91,7 +97,7 @@ async function run(action, ctx) {
   const { agent, cfg } = ctx;
   switch (action.type) {
     case 'url':
-      return launchMessage(await launch(agent, { target: action.url }), ctx.label, 'Đã mở ' + (ctx.label || 'trang'));
+      return launchMessage(await launch(agent, Object.assign({ target: action.url }, CLAUDE_LINK.test(action.url) ? { hint: '^claude$' } : {})), ctx.label, 'Đã mở ' + (ctx.label || 'trang'));
     case 'app':
       return launchMessage(await launch(agent, { target: action.path, args: action.args, cwd: action.cwd, focus: appFocus(action.path, action.focus) }), ctx.label);
     case 'folder':
@@ -141,8 +147,25 @@ async function sendToAi(target, text, send, ctx) {
   const { agent, cfg } = ctx;
   const ex = await expand(text, agent);
   if (ex.info.emptySource) return { ok: false, message: ex.info.emptySource === 'selection' ? 'Hãy bôi đen nội dung trên PC trước' : 'Clipboard đang trống: hãy chép nội dung trước' };
+  const link = cfg.targets[target];
+  if (link && CLAUDE_LINK.test(link.url)) return sendByLink(link, ex.text, send, ctx);
   const t = await ensureTarget(target, cfg, agent);
   await paste(ex.text, { enter: send }, cfg, agent);
+  return { ok: true, message: `${send ? 'Đã gửi' : 'Đã dán'} vào ${t.label}` };
+}
+
+// Claude Desktop, Cowork and Code take the prompt in the address itself: nothing has to be typed into the
+// right box at the right moment. Claude only fills it in, the person presses send. A prompt too long for
+// an address is pasted into the newly opened box instead.
+async function sendByLink(t, text, send, { agent, cfg }) {
+  const url = `${t.url}${t.url.includes('?') ? '&' : '?'}q=${encodeURIComponent(text)}`;
+  if (url.length <= LINK_MAX) {
+    await launch(agent, { target: url, hint: '^claude$' });
+    return { ok: true, message: `Đã điền vào ${t.label}. Xem lại rồi bấm Gửi.` };
+  }
+  await launch(agent, { target: t.url, hint: '^claude$' });
+  await sleep(t.openWait);
+  await paste(text, { enter: send }, cfg, agent);
   return { ok: true, message: `${send ? 'Đã gửi' : 'Đã dán'} vào ${t.label}` };
 }
 

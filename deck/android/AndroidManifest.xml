@@ -1,13 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- PromptGate Deck for Android: a full-screen window onto the deck served by the PC over the USB cable
-     (adb reverse). The app asks for no permission and talks only to 127.0.0.1 / localhost. -->
+     (adb reverse). The app asks the person for no permission and talks only to 127.0.0.1 / localhost. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.promptgate.deck"
-    android:versionCode="3"
-    android:versionName="1.2.0">
+    android:versionCode="4"
+    android:versionName="1.3.0">
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
     <!-- Needed to reach the PC through the cable (127.0.0.1) and for the favicons of "LOGO" buttons. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Android gives this to no app by itself: only a PC with USB debugging can grant it (the deck does, unless
+         "selfReplug" is false). Used for one switch, USB debugging off and on, see Link.java. -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
     <application
         android:label="PromptGate Deck"
         android:icon="@mipmap/ic_launcher"

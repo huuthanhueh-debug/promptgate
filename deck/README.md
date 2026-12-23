@@ -47,6 +47,10 @@ Small 8 to 9 inch tablets (Galaxy Tab A7 Lite and similar) get a compact landsca
 Switch the PC on and plug the tablet in: nothing else is needed. Run `deck\win\Cai-dat.cmd` (or `Kiem-tra.cmd`) once; it sets up everything below.
 - **PC side.** The launcher (`Start-Deck.vbs`, from the Windows Startup folder) restarts the server if it dies, waiting 3 s growing to 60 s. A Task Scheduler job ("PromptGate Deck watchdog", every 5 min) starts the launcher again if it was killed or never ran. USB selective suspend is switched off so Windows does not power the port down.
 - **Cable.** adb is watched live. After sleep, a re-plug or a tablet restart, the port is mapped again. A tablet shown as `offline` is healed by `adb reconnect`, then by restarting the adb server; `unauthorized` is only logged (it needs one tap on the tablet: "Always allow"). After the PC wakes from sleep, every mapping is rebuilt.
+- **Cold start.** A tablet that is plugged in but missing from adb's list gets a fresh adb server after 12 s, then after 30 s, 60 s and so on up to every 10 min (only on a PC that has had a tablet before). An adb server that stops answering is replaced, an adb installed later is picked up without a restart, and a spare copy of adb is kept in `~/.promptgate-deck/platform-tools`. The cable is set up before anything else the server does.
+- **Self re-plug.** When the PC on the other end stays silent for 45 s, the tablet app (1.3.0) switches USB debugging off and on, which to the PC looks like the plug being pulled and put back; then after 2, 7 and 20 min, and every 30 min. The PC grants the app `WRITE_SECURE_SETTINGS` over the cable for this one switch. `"selfReplug": false` turns it off and takes the permission back. It does nothing while Developer options are off.
+- **Wake up.** Connecting lights up a dark tablet (`"wakeTablet": false` turns this off). A PIN or pattern still asks.
+- **Record.** The last 20 starts are in `~/.promptgate-deck/boots.json`; `Trang-thai.cmd` shows the last 5 with the seconds each link took.
 - **Tablet app.** If the cable stays in but the deck is gone (app closed or swiped away), the PC opens it again within about 30 s (`"keepOpen": false` turns this off). The PC also installs or updates the bundled app (`deck/app/PromptGate-Deck.apk`) on the tablet by itself (`"installApp": false` turns this off); some tablets ask for confirmation, see Android app.
 - **Page.** The server sends a heartbeat every 10 s. If the page hears nothing for 25 s, or the stream is closed, it reconnects by itself, so a link that died silently no longer needs an app restart. The app waits and retries on HTTP errors and restarts a killed web view.
 - **After a restart.** The tablet is mapped and the deck opened first, housekeeping (app update, settings) after. Two starts at logon never become two decks.
@@ -57,6 +61,12 @@ Switch the PC on and plug the tablet in: nothing else is needed. Run `deck\win\C
 ## Home screen
 
 A new install starts with Claude Desktop, Chrome and Outlook at the front of the first page. On an existing install, double-click `deck\win\Them-man-hinh-chinh.cmd`: your own tile for each program (on any page) is copied to the front of the first page, a default tile is added when you have none, and nothing is moved or deleted. Run it twice and the second run does nothing. Undo on the tablet: Settings, "Khôi phục bản trước".
+
+## Claude page
+
+New installs get a "Claude" page: Claude Desktop, new chat, new Cowork task, new Code session (through Claude's own `claude://` links), Claude Duet, Artifacts, Projects, Code on the web, skills and connectors, usage limits, what's new, and Claude Code in a terminal. "Claude Desktop", "Cowork" and "Claude Code" are also places a prompt can be sent to: the text travels in the link, Claude fills it in, and you press send. A strip with Claude Code's shortcuts appears while it runs in a terminal. Buttons saved with the old `AnthropicClaude\claude.exe` path open the new app by themselves.
+
+On an existing install, double-click `deck\win\Them-trang-Claude.cmd`: it adds the page after your last one and changes no existing button.
 
 ## Responsiveness
 
@@ -93,6 +103,6 @@ Measured with Chrome's CPU throttled 6x at the A7 Lite's 893 × 533 CSS px:
 
 ## Develop
 
-- `npm run test:deck` runs the tests; any OS works, since the server uses a dry-run agent off Windows.
+- `npm run test:deck` runs the tests (`node tests/deck.js --part=adb-boot` one slow part, so parts can run side by side); any OS works, since the server uses a dry-run agent off Windows.
 - `DECK_DRY_RUN=1 DECK_NO_ADB=1 npm run deck` runs the UI without Windows or a tablet.
 - `DECK_DRY_FG="EXCEL|Book1 - Excel"` fakes a foreground window, to check the context strip.

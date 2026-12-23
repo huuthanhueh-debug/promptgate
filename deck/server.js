@@ -17,11 +17,12 @@ const C = require('./lib/config');
 const agentMod = require('./lib/agent');
 const actions = require('./lib/actions');
 const { UsageTracker } = require('./lib/usage');
-const { AdbWatcher } = require('./lib/adb');
+const { AdbWatcher, keepAdbCopy } = require('./lib/adb');
+const { BootLog } = require('./lib/bootlog');
 const lunar = require('./lib/lunar');
 const png = require('./lib/png');
 
-const VERSION = '1.0.0';
+const VERSION = '1.3.0';
 const PUBLIC = path.join(__dirname, 'public');
 const log = (m) => { C.log(m); if (process.env.DECK_VERBOSE) console.log(m); };
 
@@ -37,6 +38,7 @@ const clients = new Set();
 let fg = { process: '', title: '' };
 let sys = null;
 let adb = null;
+let boots = null;
 let queue = Promise.resolve();
 
 let TABLET_URL = `http://localhost:${port}/?k=${KEY}`;
@@ -119,12 +121,14 @@ function health() {
   const now = Date.now();
   const ago = (t) => (t ? Math.round((now - t) / 1000) : null);
   const tablets = [...clients].filter((c) => c.tablet).length;
+  if (boots) boots.update(st, tablets > 0, now);
   return {
     ok: true, app: 'promptgate-deck', version: VERSION, pid: process.pid, port, uptimeS: Math.round((now - BOOT) / 1000),
     agent: { kind: agent.status().kind, ready: agent.status().ready },
-    adb: { available: st.available, devices: st.devices.map((d) => ({ state: d.state, model: d.model, ready: d.ready, app: d.app, readyAgoS: ago(d.readyAt), openedAgoS: ago(d.lastOpen), appState: d.appState, lastExit: d.lastExit, reopened: d.reopened, error: d.error })) },
+    adb: { available: st.available, repairs: st.repairs || 0, devices: st.devices.map((d) => ({ state: d.state, model: d.model, ready: d.ready, app: d.app, readyAgoS: ago(d.readyAt), openedAgoS: ago(d.lastOpen), appState: d.appState, lastExit: d.lastExit, reopened: d.reopened, error: d.error })) },
     tablet: { connected: tablets > 0, clients: tablets },
     pcPages: clients.size - tablets,
+    boots: boots ? boots.list().slice(-5) : [],
   };
 }
 
@@ -215,6 +219,7 @@ async function api(req, res, url) {
     res.write(`retry: 800\nevent: state\ndata: ${JSON.stringify(state())}\n\n`);
     res.tablet = /Android/i.test(req.headers['user-agent'] || '');
     clients.add(res);
+    if (res.tablet) noteBoot();
     log(`client connected (${clients.size})`);
     const ping = setInterval(() => { try { res.write(': ping\n\n'); } catch (_) { /* closed */ } }, 15000);
     req.on('close', () => { clearInterval(ping); clients.delete(res); if (res.tablet && adb) adb.nudge(); });
@@ -324,9 +329,19 @@ async function pollFg() {
 }
 function fgSoon() { setTimeout(pollFg, 120); setTimeout(pollFg, 700); }
 
+function noteBoot() { if (boots && adb) boots.update(adb.status(), [...clients].some((c) => c.tablet)); }
+
+// The cable first: on a PC that has just been switched on, everything else (the PowerShell agent, reading
+// weeks of token logs) competes for the disk with the one thing that is being waited for.
 function startLoops() {
+  if (process.env.DECK_NO_ADB !== '1') {
+    boots = new BootLog(path.join(C.HOME, 'boots.json'), VERSION);
+    if (keepAdbCopy(C.HOME)) log('kept a copy of adb in the data folder');
+    adb = new AdbWatcher({ port, home: C.HOME, key: KEY, cfg: () => cfg, log, onChange: () => { noteBoot(); broadcast('status', status()); }, tabletOnline: () => [...clients].some((c) => c.tablet) });
+    adb.start();
+  }
   agent.start();
-  usage.refresh(true).then(() => broadcast('usage', usage.summary)).catch((e) => log('usage: ' + e.message));
+  setTimeout(() => usage.refresh(true).then(() => broadcast('usage', usage.summary)).catch((e) => log('usage: ' + e.message)), Number(process.env.DECK_USAGE_DELAY_MS || 6000));
   setInterval(() => { usage.refresh().then((changed) => { if (changed) broadcast('usage', usage.summary); }).catch((e) => log('usage: ' + e.message)); }, 30000);
 
   // A beat the page can see (SSE comments are invisible to it): no beat for 25 s means the stream is
@@ -350,11 +365,6 @@ function startLoops() {
   setInterval(pollFg, 600);
 
   setInterval(() => { if (clients.size) broadcast('meta', { hot: stats.hot(cfg), events: upcoming(), lunar: lunar.today() }); }, 5 * 60000);
-
-  if (process.env.DECK_NO_ADB !== '1') {
-    adb = new AdbWatcher({ port, key: KEY, cfg: () => cfg, log, onChange: () => broadcast('status', status()), tabletOnline: () => [...clients].some((c) => c.tablet) });
-    adb.start();
-  }
 }
 
 server.on('error', (e) => {

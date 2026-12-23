@@ -148,6 +148,8 @@ function normalize(input) {
     keepOpen: c.keepOpen !== false,         // open the deck again if the tablet lost it while the cable stays in
     keepAuthorized: c.keepAuthorized !== false, // stop Android from revoking this PC's USB debugging approval after a week
     keepAlive: c.keepAlive !== false,       // ask Android not to put the tablet app to sleep (battery, standby bucket)
+    wakeTablet: c.wakeTablet !== false,     // light up a dark tablet when it connects
+    selfReplug: c.selfReplug !== false,     // the tablet app may reset its own USB link when the PC never reaches it
     installApp: c.installApp !== false, // let the PC install or update the bundled tablet app by itself
     browserPackage: str(c.browserPackage, 100).replace(/[^\w.]/g, ''),
     adbPath: str(c.adbPath, 500),

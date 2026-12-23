@@ -13,13 +13,29 @@ function Install-Watchdog($wscript, $vbs) {
         $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Seconds 0)
         $me = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
         $principal = New-ScheduledTaskPrincipal -UserId $me -LogonType Interactive
-        Register-ScheduledTask -TaskName $script:WatchdogName -Action $action -Trigger $trigger -Settings $settings -Principal $principal -Force -ErrorAction Stop | Out-Null
+        # Also at sign-in: Windows holds Startup shortcuts back for a while after sign-in, a task runs at once.
+        # Some PCs let only an administrator add a sign-in trigger; the 5-minute one then stands alone.
+        try {
+            $logon = New-ScheduledTaskTrigger -AtLogOn -User $me
+            Register-ScheduledTask -TaskName $script:WatchdogName -Action $action -Trigger @($logon, $trigger) -Settings $settings -Principal $principal -Force -ErrorAction Stop | Out-Null
+        } catch {
+            Register-ScheduledTask -TaskName $script:WatchdogName -Action $action -Trigger $trigger -Settings $settings -Principal $principal -Force -ErrorAction Stop | Out-Null
+        }
         return 'ok'
     } catch { return ('failed: ' + $_.Exception.Message) }
 }
 
 function Test-Watchdog {
     try { return [bool](Get-ScheduledTask -TaskName $script:WatchdogName -ErrorAction Stop) } catch { return $false }
+}
+
+# Startup shortcuts can be switched off in Task Manager > Startup apps; the file stays, Windows skips it.
+# Windows notes that in the first byte of a registry value: odd means switched off.
+function Test-StartupSwitchedOff {
+    try {
+        $v = (Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder' -ErrorAction Stop).'PromptGate Deck.lnk'
+        return [bool]($v -and (($v[0] -band 1) -eq 1))
+    } catch { return $false }
 }
 
 function Remove-Watchdog {

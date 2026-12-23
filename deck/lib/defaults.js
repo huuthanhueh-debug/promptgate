@@ -23,6 +23,10 @@ const keys = (k) => ({ type: 'keys', keys: k });
 const url = (u) => ({ type: 'url', url: u });
 const sys = (cmd) => ({ type: 'system', cmd });
 const media = (key) => ({ type: 'media', key });
+// Đang mở thì đưa lên trước, chưa mở thì chạy. Địa chỉ claude:// do chính Claude Desktop đăng ký với Windows,
+// nên đúng cho cả bản cài cũ lẫn bản mới (gói MSIX, không còn đường dẫn cố định).
+// Danh sách địa chỉ: support.claude.com/en/articles/14729294
+const claudeApp = { type: 'app', path: 'claude://claude.ai/new', focus: { process: '^claude$' } };
 
 module.exports = {
   version: 1,
@@ -36,6 +40,8 @@ module.exports = {
   keepOpen: true,
   keepAuthorized: true,
   keepAlive: true,
+  wakeTablet: true,
+  selfReplug: true,
   installApp: true,
   browserPackage: '',
   lan: false,
@@ -46,13 +52,17 @@ module.exports = {
     claude: { label: 'Claude', url: 'https://claude.ai/new', match: { title: 'Claude' }, openWait: 3500 },
     chatgpt: { label: 'ChatGPT', url: 'https://chatgpt.com/', match: { title: 'ChatGPT' }, openWait: 3500 },
     gemini: { label: 'Gemini', url: 'https://gemini.google.com/app', match: { title: 'Gemini' }, openWait: 4000 },
+    // Ba nơi này nhận prompt ngay trong địa chỉ: Claude điền sẵn, bạn xem lại rồi bấm Gửi.
+    'claude-desktop': { label: 'Claude Desktop', url: 'claude://claude.ai/new', openWait: 6000 },
+    'claude-cowork': { label: 'Cowork', url: 'claude://cowork/new', openWait: 6000 },
+    'claude-code': { label: 'Claude Code', url: 'claude://code/new', openWait: 6000 },
   },
 
   pages: [
     {
       id: 'work', name: 'Công việc', icon: 'briefcase',
       tiles: [
-        T('home-claude-desktop', 'Claude Desktop', 'letter:C', 'coral', { type: 'app', path: '%LOCALAPPDATA%\\AnthropicClaude\\claude.exe', focus: { process: '^claude$' } }),
+        T('home-claude-desktop', 'Claude Desktop', 'letter:C', 'coral', claudeApp),
         T('home-chrome', 'Chrome', 'globe', 'amber', { type: 'app', path: 'chrome.exe', focus: { process: '^chrome$' } }),
         T('home-outlook', 'Outlook', 'mail', 'blue', { type: 'app', path: 'outlook.exe', focus: { process: '^OUTLOOK$' } }),
         T('gmail', 'Gmail', 'mail', 'coral', url('https://mail.google.com/')),
@@ -73,7 +83,7 @@ module.exports = {
       id: 'ai', name: 'AI', icon: 'sparkles',
       tiles: [
         T('claude', 'Claude', 'letter:C', 'coral', { type: 'app', path: 'https://claude.ai/new', focus: { title: 'Claude' } }),
-        T('claude-desktop', 'Claude Desktop', 'letter:C', 'coral', { type: 'app', path: '%LOCALAPPDATA%\\AnthropicClaude\\claude.exe', focus: { process: '^claude$' } }),
+        T('claude-desktop', 'Claude Desktop', 'letter:C', 'coral', claudeApp),
         T('chatgpt', 'ChatGPT', 'letter:G', 'teal', { type: 'app', path: 'https://chatgpt.com/', focus: { title: 'ChatGPT' } }),
         T('gemini', 'Gemini', 'sparkles', 'blue', { type: 'app', path: 'https://gemini.google.com/app', focus: { title: 'Gemini' } }),
         T('notebooklm', 'NotebookLM', 'book', 'slate', url('https://notebooklm.google.com/')),
@@ -87,6 +97,27 @@ module.exports = {
         T('pr-minutes', 'Biên bản họp', 'clipboard', 'cyan', { type: 'prompt', target: 'claude', send: false, template: 'Từ ghi chép cuộc họp ⟨tên cuộc họp⟩ dán bên dưới, lập biên bản gồm: mục tiêu, quyết định, bảng việc cần làm (việc, người phụ trách, hạn), vấn đề còn mở. Tiếng Việt, gọn, không thêm thông tin ngoài ghi chép.\n\n{clipboard}' }),
         T('pr-plan', 'Lập kế hoạch', 'target', 'lime', { type: 'prompt', target: 'claude', send: false, template: 'Lập kế hoạch để ⟨mục tiêu⟩ trong ⟨thời hạn⟩.\nBối cảnh: ⟨nguồn lực, ngân sách, ràng buộc⟩.\nĐầu ra: bảng các bước (việc, người làm, hạn, chỉ số hoàn thành), 3 rủi ro chính kèm cách giảm, việc làm ngay hôm nay.\nXong khi: mỗi bước có người làm và hạn rõ ràng.\nultrathink' }),
         T('pr-fix', 'Code: sửa lỗi', 'bug', 'rose', { type: 'prompt', target: 'current', send: false, template: 'Sửa lỗi trong ⟨file hoặc đường dẫn⟩: ⟨mô tả lỗi⟩.\nThông báo lỗi: ⟨dán lỗi⟩.\nKhông đổi ⟨phần phải giữ nguyên⟩.\nXong khi: tái hiện được lỗi trước khi sửa, sau khi sửa không còn, test liên quan vẫn pass.' }),
+      ],
+    },
+    {
+      id: 'claude-apps', name: 'Claude', icon: 'bolt',
+      tiles: [
+        T('cl-app', 'Claude Desktop', 'letter:C', 'coral', claudeApp),
+        T('cl-chat', 'Chat mới', 'message', 'coral', url('claude://claude.ai/new')),
+        T('cl-cowork', 'Cowork: việc mới', 'briefcase', 'amber', url('claude://cowork/new')),
+        T('cl-code', 'Code: phiên mới', 'terminal', 'gold', url('claude://code/new')),
+        T('cl-duet', 'Claude Duet', 'users', 'rose', { type: 'app', path: 'https://claude.ai/duet', focus: { title: 'Duet' } }),
+        T('cl-ask', 'Hỏi về phần đang chọn', 'search', 'violet', { type: 'ai', target: 'claude-desktop', send: false, text: 'Giải thích ngắn gọn phần sau, nêu điểm cần chú ý và việc nên làm tiếp:\n\n{selection}' }),
+        T('cl-task', 'Giao việc cho Cowork', 'clipboard', 'amber', { type: 'prompt', target: 'claude-cowork', send: false, template: 'Việc cần làm: ⟨mô tả việc⟩.\nDùng tài liệu: ⟨file, thư mục hoặc nguồn⟩.\nĐầu ra: ⟨định dạng và nơi lưu⟩.\nXong khi: ⟨tiêu chí hoàn thành⟩.\nChưa rõ thì hỏi tôi trước khi làm.' }),
+        T('cl-fix', 'Giao việc cho Code', 'bug', 'gold', { type: 'prompt', target: 'claude-code', send: false, template: 'Dự án: ⟨tên hoặc thư mục⟩.\nViệc: ⟨sửa lỗi hoặc tính năng⟩.\nGiữ nguyên: ⟨phần không được đổi⟩.\nXong khi: test liên quan đều qua và nói rõ phần chưa kiểm chứng.' }),
+        T('cl-artifacts', 'Artifacts', 'layers', 'indigo', url('https://claude.ai/artifacts')),
+        T('cl-projects', 'Projects', 'folder', 'indigo', url('https://claude.ai/projects')),
+        T('cl-web-code', 'Code trên web', 'globe', 'blue', url('https://claude.ai/code')),
+        T('cl-customize', 'Skill và kết nối', 'plug', 'teal', url('https://claude.ai/customize')),
+        T('cl-usage', 'Hạn mức đã dùng', 'gauge', 'green', url('https://claude.ai/settings/usage')),
+        T('cl-new', 'Claude có gì mới', 'bell', 'slate', url('https://claude.com/changelog')),
+        T('cl-cli', 'Code trong terminal', 'terminal', 'slate', { type: 'app', path: 'cmd.exe', args: '/k claude' }),
+        T('cl-cli-c', 'Terminal: làm tiếp', 'undo', 'slate', { type: 'app', path: 'cmd.exe', args: '/k claude --continue' }),
       ],
     },
     {
@@ -152,6 +183,20 @@ module.exports = {
         T('a-short', 'Ngắn hơn', 'minimize', 'violet', { type: 'text', enter: true, text: 'Viết lại câu trả lời trên ngắn hơn một nửa, giữ ý chính.' }),
         T('a-table', 'Thành bảng', 'table', 'violet', { type: 'text', enter: true, text: 'Trình bày lại câu trả lời trên thành bảng.' }),
         T('a-check', 'Tự kiểm tra', 'check', 'violet', { type: 'text', enter: true, text: 'Kiểm tra lại câu trả lời trên: chỉ ra chỗ sai, chỗ thiếu căn cứ, rồi đưa bản đã sửa.' }),
+      ],
+    },
+    {
+      // Phím tắt của Claude Code: code.claude.com/docs/en/interactive-mode
+      id: 'ctx-claude-code', name: 'Claude Code', match: { process: 'WindowsTerminal|^cmd$|powershell|pwsh|conhost', title: 'claude|✳' },
+      tiles: [
+        T('cc-send', 'Gửi', 'send', 'gold', keys('Enter')),
+        T('cc-stop', 'Dừng', 'square', 'rose', keys('Esc')),
+        T('cc-mode', 'Đổi chế độ', 'refresh', 'violet', keys('Shift+Tab')),
+        T('cc-model', 'Đổi model', 'cpu', 'violet', keys('Alt+P')),
+        T('cc-log', 'Xem chi tiết', 'list', 'slate', keys('Ctrl+O')),
+        T('cc-bg', 'Cho chạy nền', 'layers', 'slate', keys('Ctrl+B')),
+        T('cc-usage', '/usage', 'gauge', 'green', { type: 'text', enter: true, text: '/usage' }),
+        T('cc-compact', '/compact', 'minimize', 'green', { type: 'text', enter: true, text: '/compact' }),
       ],
     },
     {

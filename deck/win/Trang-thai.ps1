@@ -52,7 +52,8 @@ function Get-Rows {
     $lnk = Join-Path ([Environment]::GetFolderPath('Startup')) 'PromptGate Deck.lnk'
     $startupOk = $false
     if (Test-Path -LiteralPath $lnk) { try { $startupOk = ((New-Object -ComObject WScript.Shell).CreateShortcut($lnk).Arguments -like ('*' + $vbs + '*')) } catch { } }
-    if ($startupOk) { [void]$rows.Add((New-Row 'Starts with Windows' 'ok' 'Startup shortcut points at this folder' '')) }
+    if ($startupOk -and (Test-StartupSwitchedOff)) { [void]$rows.Add((New-Row 'Starts with Windows' 'fail' 'switched off in Task Manager > Startup apps' 'Task Manager > Startup apps > PromptGate Deck > Enable.')) }
+    elseif ($startupOk) { [void]$rows.Add((New-Row 'Starts with Windows' 'ok' 'Startup shortcut points at this folder' '')) }
     else { [void]$rows.Add((New-Row 'Starts with Windows' 'fail' 'Startup shortcut missing or points elsewhere' 'Double-click Kiem-tra.cmd once.')) }
 
     # 4. watchdog task
@@ -71,7 +72,7 @@ function Get-Rows {
 
     $devs = @($h.adb.devices)
     if ($devs.Count -eq 0 -or -not $devs[0]) {
-        [void]$rows.Add((New-Row 'Tablet on the cable' 'fail' 'no tablet seen' 'Check the cable: data cable, straight into the PC, tablet unlocked, USB debugging on.'))
+        [void]$rows.Add((New-Row 'Tablet on the cable' 'fail' ('no tablet seen, adb restarted ' + [string]$h.adb.repairs + ' time(s) so far') 'It keeps looking. Check the cable: data cable, straight into the PC, USB debugging on.'))
         return $rows
     }
     $d = $devs[0]
@@ -95,6 +96,20 @@ function Get-Rows {
     if ($h.tablet.connected) { [void]$rows.Add((New-Row 'Deck page open on the tablet' 'ok' 'the tablet is showing the deck' '')) }
     else { [void]$rows.Add((New-Row 'Deck page open on the tablet' 'fail' 'tablet is not showing the deck yet' 'The PC opens it by itself within about 30 seconds.')) }
     return $rows
+}
+
+# The last starts, oldest first: seconds after the server started until each link was there.
+function Show-Boots {
+    $h = Get-Health (Read-Port)
+    if (-not $h -or -not $h.boots) { return }
+    Write-Host '  Last starts (seconds until: adb / tablet seen / cable mapped / page open; repairs)' -ForegroundColor Yellow
+    foreach ($b in @($h.boots)) {
+        $t = @($b.adbS, $b.tabletS, $b.readyS, $b.pageS) | ForEach-Object { if ($null -eq $_) { '-' } else { [string]$_ } }
+        $at = [string]$b.at
+        try { $at = ([datetime]$b.at).ToLocalTime().ToString('yyyy-MM-dd HH:mm') } catch { }
+        Write-Host ('    ' + $at + '  ' + ($t -join ' / ') + '; ' + [string]$b.repairs + '  ' + [string]$b.state)
+    }
+    Write-Host ''
 }
 
 $deadline = (Get-Date).AddSeconds($Wait)
@@ -121,6 +136,7 @@ if ($Json) {
         if ($r.State -ne 'ok' -and $r.Fix) { Write-Host ('         -> ' + $r.Fix) -ForegroundColor $col }
     }
     Write-Host ''
+    Show-Boots
     if ($failN -eq 0) { Write-Host '  Everything is connected. Nothing to do.' -ForegroundColor Green }
     else { Write-Host ('  ' + $failN + ' link(s) not working yet, see the lines marked FAIL.') -ForegroundColor Red }
 }

@@ -21,6 +21,11 @@
   - Web chats are listed as not measurable.
 - Windows install: `deck\win\Cai-dat.cmd` checks Node.js, downloads Android platform-tools, adds autostart and a desktop icon. `Go-cai-dat.cmd` removes them.
 - Tests: `tests/deck.js` (lunar calendar, key combos, pricing, log parsing on fixtures, config validation, dry-run actions, server end to end; on Windows also the real PowerShell agent), wired into CI.
+- Deck 1.3.0, tablet app 1.3.0 (versionCode 4): connects after a cold start with nobody touching the cable.
+  - A tablet missing from adb's list, an adb server that stopped answering and an adb installed later were never repaired; all three are now. The adb server is started without shared pipes, and every adb call has a hard time limit.
+  - The tablet app resets its own USB link when the PC stays silent (`selfReplug`), and a dark tablet lights up on connect (`wakeTablet`).
+  - `boots.json` records how each start went; shown by `Trang-thai.cmd`, which also spots a Startup entry switched off in Task Manager. The watchdog task also runs at sign-in.
+- Claude, as of 23 December 2026: a "Claude" page (Desktop, Cowork, Code, Duet and more) through `claude://` links, prompts sent to Desktop, Cowork or Code without typing into a window, a strip for Claude Code in a terminal, `Them-trang-Claude.cmd` for existing installs, old Claude Desktop buttons follow the app to its new place, prices for Opus 5.6, Sonnet 5.6 and long Haiku 5.5 prompts, corrected cache price for Fable 5.1.
 - Connect after a restart:
   - The tablet is mapped and the deck opened first; the app check, update, authorization setting and keep-awake settings follow, so a slow `dumpsys` or an install can no longer hold the connection back (a missing app is still installed before the first open).
   - Two starts at logon (Startup shortcut and the watchdog task) can no longer become two decks on two ports: a port holder that resets or stays silent is asked up to 5 times before it counts as a stranger, a port freed meanwhile is taken, and a request that never answers no longer hangs the start.

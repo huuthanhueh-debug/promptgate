@@ -25,6 +25,10 @@ const { DryAgent } = D('agent');
 const png = D('png');
 const fx = require('./fixtures/deck-usage');
 
+// The quick checks always run. `--part=adb` `--part=adb-link` (or adb-heal, adb-boot, adb-app, server, tiles, restart, agent, winscripts) runs one of the slow parts, so
+// they can run side by side; without it everything runs.
+const PART = (process.argv.find((a) => a.startsWith('--part=')) || '').slice(7);
+const part = (name) => !PART || PART === name;
 let pass = 0, fail = 0;
 function check(name, cond, extra) { if (cond) { pass++; console.log('  ok   ' + name); } else { fail++; console.log('  FAIL ' + name + (extra !== undefined ? '  → ' + (typeof extra === 'string' ? extra : JSON.stringify(extra)) : '')); } }
 function throws(fn, re) { try { fn(); return false; } catch (e) { return re ? re.test(e.message) : true; } }
@@ -64,6 +68,9 @@ function throws(fn, re) { try { fn(); return false; } catch (e) { return re ? re
   check('bedrock id → sonnet 4.5', ps && ps.in === 3 && Math.abs(ps.cw - 3.75) < 1e-9, ps);
   check('unknown model → null', pricing.priceFor('gpt-5.2-codex', tbl) === null);
   check('override table adds a model', pricing.priceFor('gpt-5.2-codex', pricing.table({ 'gpt-5.2-codex': { in: 1, out: 8 } })).out === 8);
+  check('Opus 5.6 and Sonnet 5.6 have their own prices, not those of Opus 5 and Sonnet 5', pricing.priceFor('claude-opus-5-6', tbl).in === 4 && pricing.priceFor('claude-opus-5-6', tbl).cr === 0.2 && pricing.priceFor('claude-sonnet-5-6', tbl).cr === 0.1);
+  const ph = pricing.priceFor('claude-haiku-5-5', tbl);
+  check('Haiku 5.5: a prompt over 100,000 tokens costs five times as much', Math.abs(pricing.cost({ in: 1e5, out: 0, cw: 0, cr: 0 }, ph) - 0.01) < 1e-9 && Math.abs(pricing.cost({ in: 2e5, out: 1e5, cw: 0, cr: 0 }, ph) - 0.35) < 1e-9);
   check('cost()', Math.abs(pricing.cost({ in: 1e6, out: 1e6, cw: 0, cr: 1e6 }, po) - 24.2) < 1e-9);
 
   console.log('token usage from local logs');
@@ -113,7 +120,7 @@ function throws(fn, re) { try { fn(); return false; } catch (e) { return re ? re
 
   console.log('config validation');
   const def = C.defaults();
-  check('defaults are valid and have 4 pages', def.pages.length === 4 && def.dock.length === 8);
+  check('defaults are valid and have 5 pages', def.pages.length === 5 && def.dock.length === 8);
   const ids = new Set(); let dup = false;
   for (const p of def.pages) for (const tl of p.tiles) { if (ids.has(tl.id)) dup = true; ids.add(tl.id); }
   check('default tile ids are unique', !dup);
@@ -129,7 +136,7 @@ function throws(fn, re) { try { fn(); return false; } catch (e) { return re ? re
   if (fs.existsSync(seed)) check('personal my-config.json is valid', !throws(() => C.normalize(JSON.parse(fs.readFileSync(seed, 'utf8')))));
   const saved = C.save(def);
   const k = C.key();
-  check('save + key: files written, key stable', fs.existsSync(C.FILES.config) && k === C.key() && /^[A-Za-z0-9_-]{16,}$/.test(k) && saved.pages.length === 4);
+  check('save + key: files written, key stable', fs.existsSync(C.FILES.config) && k === C.key() && /^[A-Za-z0-9_-]{16,}$/.test(k) && saved.pages.length === 5);
   C.save(Object.assign({}, def, { title: 'X' }));
   check('save keeps the previous version as backup', JSON.parse(fs.readFileSync(C.FILES.backup, 'utf8')).title === def.title);
 
@@ -166,6 +173,16 @@ function throws(fn, re) { try { fn(); return false; } catch (e) { return re ? re
   r = await actions.run({ type: 'ai', target: 'claude', text: 'Tóm tắt: {clipboard} ({date})', send: true }, ctx);
   const pasted = ag.calls.filter((c) => c.op === 'paste').pop();
   check('ai: expands vars, opens the target, pastes and sends', r.ok && pasted && /^Tóm tắt: Doanh thu tháng 11 \(\d\d\/\d\d\/\d{4}\)$/.test(pasted.text) && pasted.enter === true && ag.calls.some((c) => c.op === 'launch' && /claude\.ai/.test(c.target) && c.focus && c.focus.title), pasted);
+  const nPaste = () => ag.calls.filter((c) => c.op === 'paste').length;
+  let before = nPaste();
+  r = await actions.run({ type: 'ai', target: 'claude-cowork', text: 'Tóm tắt: {clipboard} & 100%', send: false }, ctx);
+  check('Cowork: the prompt travels in the address, nothing is typed', r.ok && last().op === 'launch' && last().target === 'claude://cowork/new?q=' + encodeURIComponent('Tóm tắt: Doanh thu tháng 11 & 100%') && nPaste() === before, last());
+  const shortWait = JSON.parse(JSON.stringify(cfg)); shortWait.targets['claude-code'].openWait = 1;
+  r = await actions.sendToAi('claude-code', 'ă'.repeat(1500), false, { agent: ag, cfg: shortWait });
+  check('a prompt too long for an address is pasted instead', r.ok && last().op === 'paste' && last().text.length === 1500 && nPaste() === before + 1);
+  const moved = { calls: [], async call(op, a) { this.calls.push(a); if (/AnthropicClaude/.test(a.target)) throw new Error('NOT_FOUND: ' + a.target); return { ok: true, found: false, opened: true }; } };
+  r = await actions.run({ type: 'app', path: '%LOCALAPPDATA%\\AnthropicClaude\\claude.exe', focus: { process: '^claude$' } }, { agent: moved, cfg, label: 'Claude Desktop' });
+  check('a saved button with the old Claude Desktop path opens the new app', r.ok && moved.calls.length === 2 && moved.calls[1].target === 'claude://claude.ai/new', moved.calls);
   r = await actions.run({ type: 'multi', delay: 0, steps: [{ type: 'keys', keys: 'Win+D' }, { type: 'media', key: 'mute' }] }, ctx);
   check('multi: runs every step', r.ok && /2 bước/.test(r.message));
   r = await actions.run({ type: 'prompt', target: 'claude', template: 'x' }, ctx);
@@ -175,23 +192,25 @@ function throws(fn, re) { try { fn(); return false; } catch (e) { return re ? re
   const ic = png.icon(64, false);
   check('icon is a PNG', ic.slice(1, 4).toString() === 'PNG' && ic.readUInt32BE(16) === 64);
 
-  if (process.platform !== 'win32') {
+  if (process.platform !== 'win32' && (!PART || PART.startsWith('adb'))) {
     console.log('usb link (fake adb)');
     await adbTests();
   }
 
-  console.log('server end to end');
-  await serverTests(home);
-  await busyPortTest(home);
-  await logonRaceTest(home);
-  console.log('home screen tiles');
-  await homeTilesTest(home);
-  if (process.platform !== 'win32') { console.log('restart: PC comes back, tablet still plugged in'); await restartTest(home); }
+  if (part('server')) {
+    console.log('server end to end');
+    await serverTests(home);
+    await busyPortTest(home);
+    await logonRaceTest(home);
+  }
+  if (part('tiles')) { console.log('home screen tiles'); await homeTilesTest(home); }
+  if (process.platform !== 'win32' && part('restart')) { console.log('restart: PC comes back, tablet still plugged in'); await restartTest(home); }
 
-  if (process.platform === 'win32') {
+  if (process.platform === 'win32' && part('agent')) {
     console.log('windows agent');
     await agentTest();
   }
+  if (process.platform === 'win32' && part('winscripts')) { console.log('windows scripts'); await winScriptsTest(home); }
 
   console.log(`\n${pass} passed, ${fail} failed`);
   try { fs.rmSync(TMP, { recursive: true, force: true }); } catch (_) { /* ignore */ }
@@ -328,6 +347,10 @@ async function serverTests(home) {
     const code = Number(/versionCode="(\d+)"/.exec(mf)[1]);
     check('the version the PC installs matches the manifest', Number(fs.readFileSync(path.join(ROOT, 'deck', 'app', 'version.txt'), 'utf8').trim()) === code && code >= 3, code);
     check('the PC tells the watcher when the last tablet page leaves', /res\.tablet && adb\) adb\.nudge\(\)/.test(fs.readFileSync(path.join(ROOT, 'deck', 'server.js'), 'utf8')));
+    const lk = fs.readFileSync(path.join(AND, 'src', 'com', 'promptgate', 'deck', 'Link.java'), 'utf8');
+    check('the app notes "debugging is off" on disk before switching it off, and undoes it at its next start', lk.indexOf('putBoolean(FLAG, true).commit()') > 0 && lk.indexOf('putBoolean(FLAG, true).commit()') < lk.indexOf('ADB, 0)') && /while \(!stop\) \{\s*\/\/[^\n]*\n\s*if \(prefs\.getBoolean\(FLAG, false\)\) on\(\);/.test(lk));
+    jsrc.push(lk);
+    check('no inner, anonymous or lambda classes in Link.java either', !/new\s+[\w.]+(<[^>]*>)?\([^)]*\)\s*\{/.test(lk) && !/->/.test(lk));
     javaChecks(AND);
     check('no looping animation in lite mode', /\.lite \.editing \.tile:not\(\.ghost\) \{ animation: none;/.test(css) && /\.lite \.conn\.bad \.dot \{ animation: none; \}/.test(css));
     const trav = await req(port, 'GET', '/..%2f..%2fserver.js');
@@ -360,7 +383,9 @@ fs.appendFileSync(process.env.FAKE_ADB_LOG, a.join(' ') + '\\n');
 const stateFile = process.env.FAKE_ADB_STATE;
 const state = () => { try { return fs.readFileSync(stateFile, 'utf8').trim() || 'device'; } catch (_) { return 'device'; } };
 const setState = (s) => { if (stateFile) fs.writeFileSync(stateFile, s); };
-if (a[0] === 'devices') console.log('List of devices attached\\nR9TAB123 ' + state() + ' usb:1-1 product:gta7lite model:SM_T225 device:gta7lite transport_id:3\\n');
+if (a[0] === 'devices' && state() === 'absent') console.log('List of devices attached\\n');
+else if (a[0] === 'devices' && state() === 'hung') { console.error('error: cannot connect to daemon'); process.exitCode = 1; }
+else if (a[0] === 'devices') console.log('List of devices attached\\nR9TAB123 ' + state() + ' usb:1-1 product:gta7lite model:SM_T225 device:gta7lite transport_id:3\\n');
 else if (a[0] === 'reconnect') { if (process.env.FAKE_ADB_HEAL === 'reconnect') setState('device'); }
 else if (a[0] === 'kill-server') { if (process.env.FAKE_ADB_HEAL === 'kill') setState('device'); }
 else if (a.includes('pidof')) { if (process.env.FAKE_ADB_PID) console.log(process.env.FAKE_ADB_PID); else process.exit(1); }
@@ -384,6 +409,7 @@ else if (a.includes('--list')) console.log('UsbFfs tcp:' + process.env.FAKE_ADB_
     w.stop();
     return { log: fs.readFileSync(logFile, 'utf8'), status: w.status() };
   };
+  if (part('adb-link')) {
   const a = await runOne('fresh', false);
   check('tablet found, port mapped, screen kept on', /reverse tcp:7788 tcp:7788/.test(a.log) && /svc power stayon usb/.test(a.log) && a.status.devices[0] && a.status.devices[0].ready && a.status.devices[0].model === 'SM T225', a);
   check('no deck page on the tablet → opened once in Chrome, reusing its tab', (a.log.match(/am start/g) || []).length === 1 && /application_id promptgate-deck/.test(a.log) && /-p com\.android\.chrome/.test(a.log), a.log);
@@ -412,6 +438,8 @@ else if (a.includes('--list')) console.log('UsbFfs tcp:' + process.env.FAKE_ADB_
   const notKept = await runKeep('nokeep', { keepOpen: false, keepAuthorized: false });
   check('keepOpen off → opened only on plug-in; keepAuthorized off → setting untouched', (notKept.match(/am start/g) || []).length === 1 && !/adb_allowed_connection_time/.test(notKept), notKept);
 
+  }
+
   // Zero-touch recovery: the things that used to need a re-plug or a restart.
   const scenario = async (name, { env = {}, over = {}, opts = {}, ms = 3500, online = false, hook } = {}) => {
     const logFile = path.join(dir, name + '.log');
@@ -432,6 +460,7 @@ else if (a.includes('--list')) console.log('UsbFfs tcp:' + process.env.FAKE_ADB_
     await new Promise((r) => setTimeout(r, 150)); // let calls already in flight finish before the next scenario
     return { log: fs.readFileSync(logFile, 'utf8'), logs, status: w.status() };
   };
+  if (part('adb-heal')) {
   const off1 = await scenario('offline1', { env: { INITIAL_STATE: 'offline', FAKE_ADB_HEAL: 'reconnect' } });
   check('tablet offline (after PC sleep) → `adb reconnect`, then mapped and opened, no re-plug', /^reconnect offline$/m.test(off1.log) && /reverse tcp:7788/.test(off1.log) && /am start/.test(off1.log) && off1.status.devices[0].ready === true, off1.log);
   const off2 = await scenario('offline2', { env: { INITIAL_STATE: 'offline', FAKE_ADB_HEAL: 'kill' }, ms: 4500 });
@@ -441,6 +470,45 @@ else if (a.includes('--list')) console.log('UsbFfs tcp:' + process.env.FAKE_ADB_
   const slept = await scenario('slept', { ms: 2600, hook: async (w) => { await new Promise((r) => setTimeout(r, 900)); w.lastTick = Date.now() - 120000; } });
   check('PC slept (timer gap) → port mapped again and deck reopened', (slept.log.match(/reverse tcp:7788 tcp:7788/g) || []).length >= 2 && slept.logs.some((m) => /resumed after/.test(m)), slept);
 
+  }
+
+  if (part('adb-boot')) {
+  // The case that used to need the plug pulled: adb runs, the cable is in, the list is empty.
+  const mkHome = (name, seen) => { const h = path.join(dir, name); fs.mkdirSync(h, { recursive: true }); if (seen) fs.writeFileSync(path.join(h, 'tablet-seen.txt'), 'yes'); return h; };
+  const quick = { absentMs: [500, 700, 900] };
+  const abs1 = await scenario('absent', { env: { INITIAL_STATE: 'absent', FAKE_ADB_HEAL: 'kill' }, opts: Object.assign({ home: mkHome('h1', true) }, quick), ms: 4500 });
+  check('tablet missing from the list → fresh adb server, tablet found, deck opened, no re-plug', /^kill-server$/m.test(abs1.log) && /reverse tcp:7788/.test(abs1.log) && /am start/.test(abs1.log) && abs1.status.devices[0] && abs1.status.devices[0].ready === true && abs1.status.repairs === 1, abs1);
+  const abs2 = await scenario('absent-stays', { env: { INITIAL_STATE: 'absent' }, opts: Object.assign({ home: mkHome('h2', true) }, quick), ms: 4500 });
+  const tries = (abs2.log.match(/^kill-server$/gm) || []).length;
+  check('tablet really not there → tried again with growing waits, not constantly', tries >= 2 && tries <= 5, tries);
+  const h3 = mkHome('h3', false);
+  const abs3 = await scenario('absent-new', { env: { INITIAL_STATE: 'absent' }, opts: Object.assign({ home: h3 }, quick), ms: 2000 });
+  check('a PC that never had a tablet → adb left alone', !/kill-server/.test(abs3.log), abs3.log);
+  await scenario('seen-once', { opts: { home: h3 }, ms: 900 });
+  check('a tablet seen once is remembered for the next start of the PC', fs.existsSync(path.join(h3, 'tablet-seen.txt')));
+  const hung = await scenario('hung', { env: { INITIAL_STATE: 'hung', FAKE_ADB_HEAL: 'kill' }, ms: 3500 });
+  check('adb server that answers nothing → replaced, tablet connected', /^kill-server$/m.test(hung.log) && hung.status.available === true && hung.status.devices[0].ready === true, hung);
+  // A cold start whose first adb command keeps the output pipe open (the server it starts inherits it).
+  const lingering = path.join(dir, 'adb-linger');
+  fs.writeFileSync(lingering, `#!/bin/sh\nif [ "$1" = start-server ]; then (sleep 6) & exit 0; fi\nexec "${fake}" "$@"\n`); fs.chmodSync(lingering, 0o755);
+  const ling = await scenario('linger', { over: { adbPath: lingering }, ms: 2000 });
+  check('adb server started by the deck does not hold the deck up', ling.status.devices[0] && ling.status.devices[0].ready === true, ling);
+  const late = path.join(dir, 'late-adb');
+  const lateRun = await scenario('late', { over: { adbPath: late }, ms: 2500, hook: async () => { await new Promise((r) => setTimeout(r, 700)); fs.copyFileSync(fake, late); fs.chmodSync(late, 0o755); } });
+  check('adb installed while the deck runs → picked up without a restart', lateRun.status.available === true && lateRun.status.devices.length === 1, lateRun);
+  const { keepAdbCopy, findAdb } = require(path.join(ROOT, 'deck', 'lib', 'adb.js'));
+  const h4 = mkHome('h4', false);
+  check('a copy of adb is kept in the data folder and found from there', keepAdbCopy(h4, dir) === true && findAdb('', h4) === path.join(h4, 'platform-tools', 'adb') && keepAdbCopy(h4, dir) === false);
+
+  const wake = await scenario('wake', { ms: 1500 });
+  check('connecting lights up a dark tablet, once', (wake.log.match(/KEYCODE_WAKEUP/g) || []).length === 1, wake.log);
+  check('the app is allowed to reset its own USB link, after it was installed', /pm grant com\.promptgate\.deck android\.permission\.WRITE_SECURE_SETTINGS/.test(wake.log), wake.log);
+  const wakeOff = await scenario('wake-off', { over: { wakeTablet: false, selfReplug: false }, ms: 1500 });
+  check('wakeTablet and selfReplug off → screen untouched, permission taken back', !/KEYCODE_WAKEUP|pm grant/.test(wakeOff.log) && /pm revoke/.test(wakeOff.log), wakeOff.log);
+
+  }
+
+  if (part('adb-app')) {
   // The deck app ships in deck/app; the PC puts it on the tablet itself.
   const appDir = path.join(dir, 'app'); fs.mkdirSync(appDir, { recursive: true });
   fs.writeFileSync(path.join(appDir, 'PromptGate-Deck.apk'), 'apk'); fs.writeFileSync(path.join(appDir, 'version.txt'), '2\n');
@@ -476,6 +544,7 @@ else if (a.includes('--list')) console.log('UsbFfs tcp:' + process.env.FAKE_ADB_
   check('last page leaves → looked at once the grace is over, without waiting for the next poll', nud.logs.some((m) => /has no deck page/.test(m)) && (nud.log.match(/am start -n/g) || []).length >= 2, nud.logs);
   const { exitReason } = require(path.join(ROOT, 'deck', 'lib', 'adb.js'));
   check('exit reasons are read from the Android dump', exitReason('x reason=10 (USER REQUESTED) y timestamp=2026-01-02 03:04:05.6') === 'USER_REQUESTED at 2026-01-02 03:04:05' && exitReason('reason=4') === 'CRASH' && exitReason('reason=99') === 'reason 99' && exitReason('') === '');
+  }
 }
 
 async function agentTest() {
@@ -523,6 +592,54 @@ async function agentTest() {
   }
 }
 
+// The scripts people double-click, on a real Windows: they parse, the launcher starts the server, adb comes up
+// from cold, the status check reads it all. The scheduled task is only touched on a throw-away CI machine.
+async function winScriptsTest(home) {
+  const { spawnSync } = require('child_process');
+  const W = path.join(ROOT, 'deck', 'win');
+  const ps = (args, env) => spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', ...args], { encoding: 'utf8', env: env || process.env, timeout: 60000 });
+  const files = fs.readdirSync(W).filter((f) => f.endsWith('.ps1'));
+  const parsed = ps(['-Command', files.map((f) => `$e=$null; [void][System.Management.Automation.Language.Parser]::ParseFile('${path.join(W, f)}',[ref]$null,[ref]$e); foreach($x in $e){ '${f}: ' + $x.Extent.StartLineNumber + ' ' + $x.Message }`).join('; ')]);
+  check('every PowerShell script parses (' + files.length + ')', files.length >= 5 && parsed.status === 0 && !parsed.stdout.trim(), parsed.stdout + parsed.stderr);
+
+  const dh = path.join(home, '.promptgate-deck');
+  const port = 19300 + Math.floor(Math.random() * 90);
+  const env = Object.assign({}, process.env, { HOME: home, USERPROFILE: home, DECK_HOME: dh, DECK_DRY_RUN: '1', DECK_PORT: String(port) });
+  if (env.ANDROID_HOME) spawnSync(path.join(env.ANDROID_HOME, 'platform-tools', 'adb.exe'), ['kill-server'], { stdio: 'ignore', timeout: 10000 });
+  const launcher = spawn('wscript.exe', ['//B', path.join(W, 'Start-Deck.vbs')], { env, stdio: 'ignore' });
+  const health = async () => { try { return (await req(port, 'GET', '/api/health')).json; } catch (_) { return null; } };
+  const until = async (f, ms) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const h = await health(); if (h && f(h)) return h; await new Promise((r) => setTimeout(r, 250)); } return null; };
+  let pid = 0;
+  try {
+    let h = await until(() => true, 20000);
+    check('Start-Deck.vbs starts the server with no window', !!h);
+    if (h && env.ANDROID_HOME) {
+      const up = await until((x) => x.adb.available === true, 30000);
+      check('real adb.exe comes up from cold and answers', !!up, await health());
+      if (up) console.log(`  info adb answered ${up.boots[up.boots.length - 1].adbS} s after the server started`);
+    }
+    if (h) {
+      const first = h.pid;
+      try { process.kill(first); } catch (_) { /* gone */ }
+      h = await until((x) => x.pid !== first, 20000);
+      check('the launcher starts the server again when it is killed', !!h);
+    }
+    if (h) {
+      pid = h.pid;
+      const st = ps(['-File', path.join(W, 'Trang-thai.ps1')], env);
+      check('Trang-thai.ps1 reads the running deck and lists the last starts', /PromptGate Deck 1\.\d+\.\d+ on port/.test(st.stdout) && /Last starts/.test(st.stdout) && !/Exception|CategoryInfo/.test(st.stdout + st.stderr), st.stdout + st.stderr);
+    }
+    if (process.env.CI) {
+      const t = ps(['-Command', `. '${path.join(W, 'common.ps1')}'; Install-Watchdog "$env:WINDIR\\System32\\wscript.exe" 'C:\\none\\Start-Deck.vbs'; (Get-ScheduledTask -TaskName 'PromptGate Deck watchdog').Triggers.Count; Test-Watchdog; Test-StartupSwitchedOff; Remove-Watchdog`]);
+      check('watchdog task registers with a sign-in trigger and a 5-minute one, and can be removed', t.stdout.trim().split(/\r?\n/).join() === 'ok,2,True,False,removed', t.stdout + t.stderr);
+    }
+  } finally {
+    try { launcher.kill(); } catch (_) { /* gone */ }
+    if (pid) { try { process.kill(pid); } catch (_) { /* gone */ } }
+    if (env.ANDROID_HOME) spawnSync(path.join(env.ANDROID_HOME, 'platform-tools', 'adb.exe'), ['kill-server'], { stdio: 'ignore', timeout: 10000 });
+  }
+}
+
 async function homeTilesTest(home) {
   const { addHomeTiles } = require(path.join(ROOT, 'deck', 'tools', 'home-tiles.js'));
   const C = require(path.join(ROOT, 'deck', 'lib', 'config.js'));
@@ -545,6 +662,15 @@ async function homeTilesTest(home) {
   const d = C.defaults();
   check('defaults put the three programs on the home page', ['Claude Desktop', 'Chrome', 'Outlook'].every((l) => d.pages[0].tiles.some((x) => x.label === l)));
   check('defaults need nothing more from the helper', addHomeTiles(JSON.parse(JSON.stringify(d))).added.length === 0);
+  // the Claude page for buttons saved by an older version
+  const { addClaudePage } = require(path.join(ROOT, 'deck', 'tools', 'claude-page.js'));
+  const oldCfg = C.defaults(); oldCfg.pages = oldCfg.pages.filter((p) => p.id !== 'claude-apps'); oldCfg.contexts = oldCfg.contexts.filter((x) => x.id !== 'ctx-claude-code'); for (const k of ['claude-desktop', 'claude-cowork', 'claude-code']) delete oldCfg.targets[k];
+  const cp = addClaudePage(oldCfg);
+  check('Claude page: added last, everything saved before is unchanged', cp.cfg.pages.length === oldCfg.pages.length + 1 && JSON.stringify(cp.cfg.pages.slice(0, -1)) === JSON.stringify(oldCfg.pages) && JSON.stringify(cp.cfg.dock) === JSON.stringify(oldCfg.dock) && !!C.normalize(cp.cfg).targets['claude-cowork'], cp.added);
+  check('Claude page: Duet, Cowork and Code are on it', ['Claude Duet', 'Cowork: việc mới', 'Code: phiên mới'].every((l) => cp.cfg.pages[cp.cfg.pages.length - 1].tiles.some((x) => x.label === l)));
+  check('Claude page: a second run adds nothing', addClaudePage(cp.cfg).added.length === 0);
+  const full = JSON.parse(JSON.stringify(oldCfg)); while (full.pages.length < 12) full.pages.push({ id: 'p' + full.pages.length, name: 'x', icon: 'grid', tiles: [] });
+  check('Claude page: with 12 pages it says so and changes nothing', addClaudePage(full).added.length === 0 && /12 pages/.test(addClaudePage(full).why));
   // end to end against a real server: the helper saves through the API and the server keeps a backup
   const dh = path.join(TMP, 'home-tiles-home');
   const port = 19900 + Math.floor(Math.random() * 90);
@@ -585,6 +711,10 @@ public class GuardTest {
     eq("first death rebuilds now", Guard.rebuildDelay(5000, 0, 30000, 3000), 0L);
     eq("quick second death waits", Guard.rebuildDelay(8000, 5000, 30000, 3000), 3000L);
     eq("old death does not matter", Guard.rebuildDelay(50000, 5000, 30000, 3000), 0L);
+    eq("PC there but silent: first reset after 45 s", Guard.replugWait(0, true), 45000L);
+    eq("then less often", Guard.replugWait(2, true), 405000L);
+    eq("never more than every 30 min", Guard.replugWait(50, true), 1800000L);
+    eq("power only: no hurry", Guard.replugWait(0, false), 300000L);
     System.out.println(bad == 0 ? "OK" : "FAILED");
     System.exit(bad == 0 ? 0 : 1);
   }
@@ -644,6 +774,7 @@ else if (a.includes('pm') && a.includes('path')) console.log('package:/data/app/
     fs.writeFileSync(revf, ''); fs.writeFileSync(logf, '');
     srv = boot();
     t = await waitFor(async () => (await health()).adb.devices.some((d) => d.ready) && opened() >= 1, 8000);
+    { const b = (await health()).boots; check('each start is on record: the one before reached the page, this one is under way', b.length === 2 && b[0].state === 'connected' && b[0].pageS !== null && b[1].readyS !== null && !/R9TAB|\/tmp/.test(JSON.stringify(b)), b); }
     check('after a restart: mapped again and the deck opened again, nobody touches the cable', t >= 0 && /reverse tcp:\d+ tcp:\d+/.test(adbLog()) && fs.readFileSync(revf, 'utf8').includes('tcp:' + port), adbLog());
     check('after a restart: same port, same key, so the tablet page reconnects by itself', (await pageUp()) && (await waitFor(async () => (await health()).tablet.connected, 3000)) >= 0);
     // housekeeping that hangs must not hold the connection back
