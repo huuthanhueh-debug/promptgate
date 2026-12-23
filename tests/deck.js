@@ -494,7 +494,7 @@ else if (a.includes('--list')) console.log('UsbFfs tcp:' + process.env.FAKE_ADB_
   const ling = await scenario('linger', { over: { adbPath: lingering }, ms: 2000 });
   check('adb server started by the deck does not hold the deck up', ling.status.devices[0] && ling.status.devices[0].ready === true, ling);
   const late = path.join(dir, 'late-adb');
-  const lateRun = await scenario('late', { over: { adbPath: late }, ms: 2500, hook: async () => { await new Promise((r) => setTimeout(r, 700)); fs.copyFileSync(fake, late); fs.chmodSync(late, 0o755); } });
+  const lateRun = await scenario('late', { env: { ANDROID_HOME: '' }, over: { adbPath: late }, ms: 2500, hook: async () => { await new Promise((r) => setTimeout(r, 700)); fs.copyFileSync(fake, late); fs.chmodSync(late, 0o755); } });
   check('adb installed while the deck runs → picked up without a restart', lateRun.status.available === true && lateRun.status.devices.length === 1, lateRun);
   const { keepAdbCopy, findAdb } = require(path.join(ROOT, 'deck', 'lib', 'adb.js'));
   const h4 = mkHome('h4', false);
