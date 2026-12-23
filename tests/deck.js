@@ -602,6 +602,7 @@ async function winScriptsTest(home) {
   const parsed = ps(['-Command', files.map((f) => `$e=$null; [void][System.Management.Automation.Language.Parser]::ParseFile('${path.join(W, f)}',[ref]$null,[ref]$e); foreach($x in $e){ '${f}: ' + $x.Extent.StartLineNumber + ' ' + $x.Message }`).join('; ')]);
   check('every PowerShell script parses (' + files.length + ')', files.length >= 5 && parsed.status === 0 && !parsed.stdout.trim(), parsed.stdout + parsed.stderr);
 
+  fs.mkdirSync(path.join(home, 'AppData', 'Roaming', 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup'), { recursive: true }); // every real profile has one
   const dh = path.join(home, '.promptgate-deck');
   const port = 19300 + Math.floor(Math.random() * 90);
   const env = Object.assign({}, process.env, { HOME: home, USERPROFILE: home, DECK_HOME: dh, DECK_DRY_RUN: '1', DECK_PORT: String(port) });
