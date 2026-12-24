@@ -33,6 +33,9 @@ const DEFAULTS = {
   llmModel: 'haiku',
   llmTimeoutMs: 20000,
   handoff: { enabled: true },  // SPEC-handoff-structure: multi-session cue, block, SessionStart boot
+  // Model router (scripts/lib/router.js): recommends the cheapest Claude model + effort that is enough for a prompt.
+  // Other keys: tiers, minTier, maxTier, pin, maxEffort, prices, effortCost, current, show (auto|always|off). See docs/model-router.md.
+  router: { enabled: true, bias: 'saver' },  // bias: saver | balanced | quality
 };
 
 function ensureHome() { try { fs.mkdirSync(HOME, { recursive: true }); } catch (_) {} }

@@ -12,6 +12,7 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'promptgate-test-'));
 process.env.CLAUDE_CONFIG_DIR = TMP;
 process.env.CLAUDE_PLUGIN_ROOT = ROOT;
 delete process.env.PROMPTGATE_PRO;
+delete process.env.CLAUDE_CODE_ENTRYPOINT;   // the router echoes its line through Claude only in the desktop app
 
 const packs = require(path.join(ROOT, 'scripts/lib/packs.js'));
 const E = require(path.join(ROOT, 'scripts/lib/engine.js'));
@@ -32,8 +33,8 @@ const cases = [
   ['giúp tôi làm cái dashboard doanh thu cho khách sạn nhé, đẹp đẹp chút', 'block', 'vi'],
   ['Xây một app Electron kiểu Kahoot cho công ty event, chạy trên laptop MC, cổng 3777', 'show', 'vi'],
   ['Phân tích giúp tôi nên chọn Render hay Neon cho Postgres, viết bảng so sánh chi phí và giới hạn, kết luận trước, ultrathink', 'pass', 'vi'],
-  ['Deploy fsvt-opshub lên Render với Neon Postgres, giữ nguyên env hiện tại, báo lại từng bước và cách rollback', 'pass', 'vi'],
-  ['Sửa lỗi đăng nhập trong hrfsvt-app/server/auth.js: khi sai mật khẩu 3 lần vẫn cho vào. Không đổi schema DB. Xong khi test login pass.', 'pass', 'vi'],
+  ['Deploy acme-opshub lên Render với Neon Postgres, giữ nguyên env hiện tại, báo lại từng bước và cách rollback', 'pass', 'vi'],
+  ['Sửa lỗi đăng nhập trong hr-app/server/auth.js: khi sai mật khẩu 3 lần vẫn cho vào. Không đổi schema DB. Xong khi test login pass.', 'pass', 'vi'],
   ['Viết email xin nghỉ phép 2 ngày gửi sếp, giọng lịch sự, dưới 120 từ, tiếng Việt', 'pass', 'vi'],
   ['Refactor src/utils/date.ts to remove moment.js. Keep the public API unchanged, all tests must pass, show only the diff.', 'pass', 'en'],
   ['What is the difference between let and const in JavaScript?', 'pass', 'en'],
@@ -62,10 +63,67 @@ const howToA = E.analyze('Làm sao để deploy lên Render, cần làm gì vớ
 check('how-to question is not deep without a cue', howToA.depth !== 'deep', howToA.depth);
 check('how-to question gets no Ultrathink line', !E.rewrite('Làm sao để deploy lên Render, cần làm gì với Neon Postgres?', howToA, pack, t('vi')).includes('Ultrathink'));
 check('explicit deep cue still wins on a question', E.analyze('Làm sao để deploy lên Render? Ultrathink, kỹ nhất có thể', { pack }).depth === 'deep');
-check('deploy command (not a question) stays deep', E.analyze('Deploy fsvt-opshub lên Render với Neon Postgres, giữ nguyên env hiện tại, báo lại từng bước', { pack }).depth === 'deep');
+check('deploy command (not a question) stays deep', E.analyze('Deploy acme-opshub lên Render với Neon Postgres, giữ nguyên env hiện tại, báo lại từng bước', { pack }).depth === 'deep');
 check('"thanks so much" removed from goal', !/so much/i.test(E.cleanFiller('Make the app better please, thanks so much!')), E.cleanFiller('Make the app better please, thanks so much!'));
 check('leading "Ok," removed from goal', E.cleanFiller('Ok, sửa lỗi đăng nhập trong auth.js giúp tôi nhé').startsWith('Sửa'), E.cleanFiller('Ok, sửa lỗi đăng nhập trong auth.js giúp tôi nhé'));
 check('"Okay" in English removed too', E.cleanFiller('Okay, fix the login bug in auth.js').startsWith('Fix'), E.cleanFiller('Okay, fix the login bug in auth.js'));
+
+console.log('cleanFiller: politeness is cut only at the edges of the prompt, never when it is the content');
+// Each line must come back unchanged (bar the capital letter): the polite words ARE the request.
+[
+  'Viết email xin lỗi khách vì phòng chưa sẵn sàng, giọng lịch sự, dưới 120 chữ',
+  'Viết email xin lỗi khách vì phòng chưa sẵn sàng',
+  'Viết email xin lỗi',
+  'Xin lỗi khách vì phòng chưa sẵn sàng: viết email giọng lịch sự',
+  'Viết thư cảm ơn đối tác',
+  'Viết thư cám ơn đối tác',
+  'Viết email cảm ơn bạn hàng thân thiết, dưới 100 chữ',
+  'Viết biển báo vui lòng không hút thuốc trong phòng',
+  'Liệt kê những việc bạn có thể làm trong 1 giờ',
+  'Sửa lỗi đăng nhập, làm ơn giữ nguyên schema DB',
+  'Dịch sang tiếng Anh: Phòng chưa sẵn sàng. Vui lòng chờ 10 phút.',
+  'Dịch sang tiếng Anh: làm ơn',
+  'Dịch sang tiếng Anh: xin chào, tạm biệt, cảm ơn',
+  'Viết quảng cáo cho phòng nha, giọng thân thiện',
+  'Viết quảng cáo cho phòng nha',
+  'Viết bài về bệnh hen, dài 500 từ',
+  'Sửa file thanks.js cho gọn',
+  'Viết email cảm ơn bạn hàng đã ủng hộ',
+  'Viết mô tả căn hộ',
+  'Viết kịch bản cho chuyến đi',
+  'Viết trang trợ giúp',
+  'Write an apology email to the guest',
+  'Write a thank-you note to the client',
+  'Write a thank you note to the client',
+  'Write an email saying sorry for the delay',
+  'Write a note to say thank you',
+  'Add a banner that says please wait while we load',
+  'Check if possible values are valid',
+  'Write a bio saying you are an expert in boutique hotels',
+  'Translate to Vietnamese: thank you',
+].forEach((s) => check(`kept: "${s.slice(0, 60)}"`, E.cleanFiller(s) === s, E.cleanFiller(s)));
+check('lower-case input only gains its capital', E.cleanFiller('write an apology email to the guest') === 'Write an apology email to the guest', E.cleanFiller('write an apology email to the guest'));
+// Filler at the start or the end of the prompt is still removed.
+[
+  ['làm ơn viết báo cáo', 'Viết báo cáo'],
+  ['Bạn ơi, làm ơn viết báo cáo doanh thu tháng 11', 'Viết báo cáo doanh thu tháng 11'],
+  ['Ok, làm ơn sửa lỗi đăng nhập trong auth.js', 'Sửa lỗi đăng nhập trong auth.js'],
+  ['Xin lỗi làm phiền, cho mình hỏi cách deploy lên Render', 'Cách deploy lên Render'],
+  ['Sửa lỗi đăng nhập trong auth.js, cảm ơn nhé', 'Sửa lỗi đăng nhập trong auth.js'],
+  ['Sửa lỗi đăng nhập trong auth.js, cảm ơn bạn nhiều nhé', 'Sửa lỗi đăng nhập trong auth.js'],
+  ['Sửa lỗi đăng nhập trong auth.js. Cám ơn', 'Sửa lỗi đăng nhập trong auth.js.'],
+  ['Cảm ơn em. Giờ thêm test cho auth.js', 'Giờ thêm test cho auth.js'],
+  ['Sửa lỗi đăng nhập trong auth.js đi', 'Sửa lỗi đăng nhập trong auth.js'],
+  ['Kiểm tra auth.js hộ', 'Kiểm tra auth.js'],
+  ['Viết mô tả căn hộ giúp tôi với', 'Viết mô tả căn hộ'],
+  ['Please fix the login bug in auth.js', 'Fix the login bug in auth.js'],
+  ['Fix the login bug in auth.js, thanks in advance', 'Fix the login bug in auth.js'],
+  ['fix this please thanks a lot', 'Fix this'],
+  ['You are an expert copywriter. Write a tagline for the spa', 'Write a tagline for the spa'],
+].forEach(([s, want]) => check(`cut at the edge: "${s.slice(0, 60)}"`, E.cleanFiller(s) === want, E.cleanFiller(s)));
+const sorryText = 'Viết email xin lỗi khách vì phòng chưa sẵn sàng, giọng lịch sự, dưới 120 chữ';
+const sorryGoal = E.rewrite(sorryText, E.analyze(sorryText, { pack }), pack, t('vi')).split('\n')[0];
+check('rewrite: "Mục tiêu" keeps "xin lỗi khách"', sorryGoal === 'Mục tiêu: ' + sorryText, sorryGoal);
 
 console.log('spelling (all editions share cleanFiller)');
 const S = require(path.join(ROOT, 'scripts/lib/spell.js'));
@@ -77,10 +135,10 @@ check('VI reduplication kept (từ từ, rất rất)', S.fixSpelling('làm từ
 check('code, paths, URLs untouched', S.fixSpelling('fix `teh` in src/teh.js and https://x.io/recieve teh') === 'fix `teh` in src/teh.js and https://x.io/recieve the', S.fixSpelling('fix `teh` in src/teh.js and https://x.io/recieve teh'));
 check('"i" untouched in Vietnamese text', S.fixSpelling('biến i trong vòng lặp') === 'biến i trong vòng lặp');
 check('product name fixed', S.fixSpelling('Promtgate và prmotgate lỗi') === 'PromptGate và PromptGate lỗi', S.fixSpelling('Promtgate và prmotgate lỗi'));
-// Colin's real typos (_handoff/lessons.md, 26/11/2026): all six were left unchanged before
+// Real typos from daily use (26/11/2026): all six were left unchanged before
 [
   ['kiểu Promt mới này', 'kiểu Prompt mới này'],
-  ['các Promt cho TQC', 'các Prompt cho TQC'],
+  ['các Promt cho CRM', 'các Prompt cho CRM'],
   ['Cho Promgate học luôn', 'Cho PromptGate học luôn'],
   ['sàn lọc kỹ', 'sàng lọc kỹ'],
   ['Đã sưả', 'Đã sửa'],
@@ -118,15 +176,15 @@ const coldA = E.analyze('Duyệt rồi, hãy render MP4 cho trailer.', { pack })
 check(`follow-up scores higher than cold (${fuA.score} > ${coldA.score})`, fuA.score > coldA.score);
 
 console.log('handoff: multi-session cue, block and session boot (SPEC-handoff-structure)');
-const HV_PATH = 'D:\\PERSONAL\\The Quiet Concierge';
-const HV = 'làm tiếp phần TQC hôm qua trong ' + HV_PATH;
+const HV_PATH = 'D:\\WORK\\My Hotel App';
+const HV = 'làm tiếp phần CRM hôm qua trong ' + HV_PATH;
 const hvA = E.analyze(HV, { pack });
 check('multi-session cue + drive path → handoff needed', !!hvA.handoff && hvA.handoff.needed === true, JSON.stringify(hvA.handoff));
 check('handoff path is the drive path exactly', !!hvA.handoff && hvA.handoff.path === HV_PATH, hvA.handoff && hvA.handoff.path);
 check('HANDOFF.md not named yet → not present', !!hvA.handoff && hvA.handoff.present === false);
 check('one-off prompt → handoff not needed', E.analyze('Viết email cảm ơn khách hàng đã đặt phòng', { pack }).handoff.needed === false);
 check('"continuous" does not trigger the cue "continue"', E.analyze('Viết một đoạn về continuous integration', { pack }).handoff.needed === false);
-check('EN cue "overnight" → needed', E.analyze('Continue the TQC posts overnight and report back', { pack }).handoff.needed === true);
+check('EN cue "overnight" → needed', E.analyze('Continue the CRM posts overnight and report back', { pack }).handoff.needed === true);
 check('"./" path alone → needed', E.analyze('Kiểm tra lỗi trong ./src/app.js giúp tôi nhé', { pack }).handoff.needed === true);
 const hvP = E.analyze('làm tiếp theo HANDOFF.md và GOAL.md trong ' + HV_PATH, { pack });
 check('prompt naming HANDOFF.md → present (no second block)', hvP.handoff.needed === true && hvP.handoff.present === true);
@@ -150,9 +208,9 @@ const hookIn = (cfgDir, prompt, sid) => {
   try { return JSON.parse(r.stdout || '{}'); } catch (_) { return {}; }
 };
 const ctxOf = (o) => ((o && o.hookSpecificOutput) || {}).additionalContext || '';
-const hvSug = hookIn(makeCfg(null), 'làm tiếp phần TQC hôm qua', 'hv-sug');
+const hvSug = hookIn(makeCfg(null), 'làm tiếp phần CRM hôm qua', 'hv-sug');
 check('suggest C carries the handoff block (no path → placeholder)', /AskUserQuestion/.test(ctxOf(hvSug)) && /HANDOFF\.md/.test(ctxOf(hvSug)) && /<thư mục dự án>/.test(ctxOf(hvSug)), ctxOf(hvSug).slice(0, 120));
-const hvOff = hookIn(makeCfg({ handoff: { enabled: false } }), 'làm tiếp phần TQC hôm qua', 'hv-off');
+const hvOff = hookIn(makeCfg({ handoff: { enabled: false } }), 'làm tiếp phần CRM hôm qua', 'hv-off');
 check('handoff.enabled=false → suggestion still made, no block', /AskUserQuestion/.test(ctxOf(hvOff)) && !/HANDOFF\.md/.test(ctxOf(hvOff)));
 const hvOne = hookIn(makeCfg(null), 'làm cho tôi cái này tốt hơn đi bạn ơi nhé', 'hv-one');
 check('one-off weak prompt → suggestion without the block', /AskUserQuestion/.test(ctxOf(hvOne)) && !/HANDOFF\.md/.test(ctxOf(hvOne)));
@@ -194,8 +252,12 @@ function hook(prompt, extra) {
   let out = {}; try { out = JSON.parse(r.stdout || '{}'); } catch (_) { out = { parseError: r.stdout }; }
   return { out, status: r.status, stderr: r.stderr };
 }
+// Since the model router (show=always, 28/11/2026) every routed prompt carries one "model suggestion" line.
+// "Passes untouched" now means: not blocked, not scored, nothing injected for Claude, only that line.
+const onlyModelLine = (o) => !o.decision && !(o.hookSpecificOutput && o.hookSpecificOutput.additionalContext)
+  && /^(Gợi ý model|Model suggestion):/.test(o.systemMessage || '') && !/PromptGate/.test(o.systemMessage || '');
 let h = hook('ok');
-check('ack passes untouched', h.status === 0 && !h.out.decision && !h.out.systemMessage);
+check('ack passes untouched (only the model line)', h.status === 0 && onlyModelLine(h.out), JSON.stringify(h.out).slice(0, 160));
 h = hook('/promptgate:status');
 check('slash command passes', h.status === 0 && Object.keys(h.out).length === 0);
 h = hook('<task-notification>\n<status>completed</status>\n</task-notification>');
@@ -218,14 +280,18 @@ check('block mode: weak prompt blocked', h.out.decision === 'block' && /PromptGa
 check('block suppresses original prompt', h.out.hookSpecificOutput && h.out.hookSpecificOutput.suppressOriginalPrompt === true);
 const suggested = (h.out.reason || '').split('\n').find((l) => l.startsWith('Mục tiêu:')) || '';
 h = hook('làm cho tôi cái này tốt hơn đi bạn ơi nhé');
-check('cooldown lets the next prompt through', Object.keys(h.out).length === 0, JSON.stringify(h.out).slice(0, 120));
+check('cooldown lets the next prompt through (only the model line)', onlyModelLine(h.out), JSON.stringify(h.out).slice(0, 160));
 h = hook(suggested + '\nNgữ cảnh: file app.js');
 check('resending the suggestion is accepted (or scored, never blocked)', h.out.decision !== 'block', JSON.stringify(h.out).slice(0, 160));
 h = hook('Xây một app Electron kiểu Kahoot cho công ty event, chạy trên laptop MC, cổng 3777', { session_id: 'mid' });
 check('mid-band prompt shows score + injects depth', !h.out.decision && /PromptGate \d+\/100/.test(h.out.systemMessage || '') && /additionalContext/.test(JSON.stringify(h.out)), JSON.stringify(h.out).slice(0, 200));
 h = hook('Viết email xin nghỉ phép 2 ngày gửi sếp, giọng lịch sự, dưới 120 từ, tiếng Việt', { session_id: 'good' });
-check('good prompt passes silently', Object.keys(h.out).length === 0, JSON.stringify(h.out).slice(0, 120));
-h = hook('Sửa lỗi đăng nhập trong hrfsvt-app/server/auth.js: khi sai mật khẩu 3 lần vẫn cho vào. Không đổi schema DB.', { session_id: 'fu' });
+check('good prompt passes without score or rewrite (only the model line)', onlyModelLine(h.out), JSON.stringify(h.out).slice(0, 160));
+fs.writeFileSync(path.join(TMP, 'promptgate', 'config.json'), JSON.stringify({ action: 'block', router: { show: 'auto' } }));
+h = hook('Viết email xin nghỉ phép 2 ngày gửi sếp, giọng lịch sự, dưới 120 từ, tiếng Việt', { session_id: 'good-auto' });
+check('router show=auto: good prompt passes silently (1.4 behaviour)', Object.keys(h.out).length === 0, JSON.stringify(h.out).slice(0, 120));
+fs.writeFileSync(path.join(TMP, 'promptgate', 'config.json'), JSON.stringify({ action: 'block' }));
+h = hook('Sửa lỗi đăng nhập trong hr-app/server/auth.js: khi sai mật khẩu 3 lần vẫn cho vào. Không đổi schema DB.', { session_id: 'fu' });
 h = hook('Viết email xin nghỉ phép 2 ngày gửi sếp, giọng lịch sự, dưới 120 từ, tiếng Việt', { session_id: 'fu' });
 h = hook('Duyệt rồi, hãy render MP4 cho trailer.', { session_id: 'fu' });
 check('3rd-turn follow-up is not blocked', h.out.decision !== 'block', JSON.stringify(h.out).slice(0, 160));
@@ -260,6 +326,39 @@ console.log('video studio (web app + APK staging)');
 const vid = spawnSync(process.execPath, [path.join(ROOT, 'video/tests/video.js')], { encoding: 'utf8', env: process.env, timeout: 240000 });
 const vidSummary = (vid.stdout || '').trim().split('\n').pop() || '';
 check(`video/tests/video.js green (${vidSummary})`, vid.status === 0, (vid.stdout || '').split('\n').filter((l) => /FAIL/.test(l)).join(' | ') || vid.stderr);
+console.log('model router (hook line, tray popup data, extension bundle, CLI)');
+const rt = spawnSync(process.execPath, [path.join(ROOT, 'tests/router.js')], { encoding: 'utf8', env: process.env, timeout: 180000 });
+const rtSummary = (rt.stdout || '').trim().split('\n').pop() || '';
+check(`tests/router.js green (${rtSummary})`, rt.status === 0, (rt.stdout || '').split('\n').filter((l) => /FAIL/.test(l)).join(' | ') || rt.stderr);
+
+console.log('skill router (index, choice, hook, tray versions, install)');
+const sk = spawnSync(process.execPath, [path.join(ROOT, 'tests/skills.js')], { encoding: 'utf8', env: process.env, timeout: 180000 });
+const skSummary = (sk.stdout || '').trim().split('\n').pop() || '';
+check(`tests/skills.js green (${skSummary})`, sk.status === 0, (sk.stdout || '').split('\n').filter((l) => /FAIL/.test(l)).join(' | ') || sk.stderr);
+
+console.log('long text without spaces (base64, minified code, long paths)');
+for (const [name, s] of [['base64', 'QUJD'.repeat(15000)], ['path', '/a/b'.repeat(15000)], ['minified', 'a.b.c.'.repeat(10000)], ['dashes', '-'.repeat(60000)], ['blanks', ' \t'.repeat(30000) + 'x'], ['dots', '.'.repeat(60000) + 'x']]) {
+  const t0 = Date.now();
+  const x = E.analyze('sửa lỗi này giúp tôi ' + s, { pack });
+  const fixedText = E.cleanFiller('sửa lỗi này giúp tôi ' + s);
+  const ms = Date.now() - t0;
+  check('60k characters of ' + name + ' stay fast' + (/blanks|dots/.test(name) ? '' : ' and come back unchanged'), ms < 2000 && x.score >= 0 && (/blanks|dots/.test(name) || fixedText.includes(s)), ms + ' ms');
+}
+check('paths and file names are still counted', E.R.REFS.path && [['sửa server/auth.js và ../lib/a.ts', 2], ['mở D:\\WORK\\app\\main.py', 1], ['xem https://a.com/x/y.html', 1], ['kế-hoạch-app.js với index.html', 2], ['không có gì ở đây', 0]].every(([s, n]) => (s.match(E.R.REFS.path) || []).length === n));
+
+console.log('slash commands: your text never reaches the shell');
+const shellCmd = (name, args) => {
+  const block = /```bash\r?\n([\s\S]*?)\r?\n```/.exec(fs.readFileSync(path.join(ROOT, 'commands', name + '.md'), 'utf8'))[1].replace(/\r/g, '');
+  return spawnSync('bash', ['-c', block.split('$ARGUMENTS').join(args)], { encoding: 'utf8', env: Object.assign({}, process.env, { CLAUDE_PLUGIN_ROOT: ROOT.replace(/\\/g, '/') }), timeout: 30000 });
+};
+const awkward = "Fix the login bug in server/auth.js (it doesn't work); echo RAN-A-COMMAND $(echo RAN-TOO) & `echo THREE`";
+for (const name of ['route', 'optimize']) {
+  const r = shellCmd(name, awkward);
+  check('/promptgate:' + name + ' takes quotes, brackets, ; and $( ) as plain text', r.status === 0 && !r.stderr && !/^RAN|^THREE/m.test(r.stdout) && /\d+\/100/.test(r.stdout), (r.stdout + r.stderr).slice(0, 200));
+}
+const rj = shellCmd('route', 'Fix the login bug in server/auth.js --json');
+let rjo = null; try { rjo = JSON.parse(rj.stdout); } catch (_) {}
+check('/promptgate:route … --json still prints JSON', !!rjo && !!rjo.tier, (rj.stdout + rj.stderr).slice(0, 200));
 
 console.log('packaging');
 const scripts = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).scripts || {};

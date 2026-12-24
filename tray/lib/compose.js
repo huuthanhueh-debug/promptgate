@@ -12,6 +12,7 @@ const E = require(path.join(ROOT, 'scripts', 'lib', 'engine.js'));
 const L = require(path.join(ROOT, 'scripts', 'lib', 'lexicon.js'));
 const { spellCheck } = require(path.join(ROOT, 'scripts', 'lib', 'spell.js'));
 const { t } = require(path.join(ROOT, 'scripts', 'lib', 'i18n.js'));
+const R = require(path.join(ROOT, 'scripts', 'lib', 'router.js'));
 
 const MIN_WORDS = 3;
 
@@ -204,6 +205,19 @@ function compose(text, opts) {
   const depthLabel = T.depth[a.depth] || a.depth;
   const missingLabels = a.missing.map((k) => T.dims[k]);
   const vs = versions(raw, a, pack, T, { source: opts.source });
+  // Model router: which model + effort is enough for this prompt (null when disabled or on error).
+  // Same decision as the hook. opts.sess = the Claude Code session the text is about to land in (tray/core.js
+  // finds it when the text comes from the Claude app); without it the model in use is router.current.
+  let route = null, routeText = '', routeAction = '';
+  try {
+    const cfg = opts.cfg || {};
+    const dec = R.decide(a, raw, cfg, opts.sess || null);
+    if (dec) {
+      route = dec.route || null;
+      routeAction = dec.action;
+      routeText = R.routerConfig(cfg).show === 'off' ? '' : R.say(dec, T);
+    }
+  } catch (_) { route = null; routeText = ''; routeAction = ''; }
   return {
     ok: true,
     lang: a.lang, score: a.score, type: a.type, typeLabel, depth: a.depth, depthLabel,
@@ -218,6 +232,7 @@ function compose(text, opts) {
     source: opts.source || '',
     origin: opts.origin || '',
     spelled, spellText,
+    route, routeText, routeAction,
     ui: strings(a.lang),
     handoff: a.handoff,
     analysis: opts.includeAnalysis ? a : undefined,
@@ -246,6 +261,7 @@ function toText(r) {
   if (r.excessText) l2.push(`${U.excess}: ${r.excessText}`);
   out.push(l2.join(' · '));
   if (r.tip) out.push(`${U.tip}: ${r.tip}`);
+  if (r.routeText) out.push(r.routeText);
   for (const v of r.versions) {
     out.push('', `── ${v.label}${v.id === r.rec ? ' (' + U.recommended + ')' : ''} ──`, v.text);
   }

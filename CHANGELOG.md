@@ -9,6 +9,14 @@
 - Local tab with a Claude assistant (0.3.0): plain-language requests become validated edit operations (`applyOps`), undoable in one tap. Runs in the local server only: `ANTHROPIC_API_KEY` → Claude API, otherwise the signed-in `claude` CLI. Loopback only, same-origin checks, key never sent to the page; the APK stays offline with no permissions.
 - `video/` is now self-contained (own `package.json`, tests in `video/tests/`, icon generator, licence, CI workflow) so it can become its own repository with `git subtree split --prefix=video`.
 - Tests: `video/tests/video.js` (core logic, clip-editing maths, server, packaging, and in headless Chromium when Playwright is present: pixel checks of every transition, the editor UI, real exports with sound), wired into `node tests/run.js`.
+## 1.5.0 — 2026-12-24 — model router, skill router
+- Model router: one line per prompt with the Claude model and effort that is enough, counting the cost of reloading context before it suggests a switch. `/promptgate:route`, `/promptgate:router`. See `docs/model-router.md`.
+- Skill router (opt-in hook): picks the installed skill or plugin that fits the prompt. `node scripts/pg-cli.js skills install`. Your own preferences go in `~/.claude/promptgate/skill-intents.json`. See `docs/skill-router.md`.
+- Filler cleaning fix in the rewrite engine.
+- Fixed: a prompt with a very long run without spaces (base64, minified code) or a very long blank run could keep the hook busy until its 25 s timeout. Matching is now linear; results are unchanged.
+- Fixed: `/promptgate:route` failed on quotes and brackets, and text after `;` or `&` reached the shell. The prompt now goes in on stdin, like `/promptgate:optimize`.
+- Fixed: `skills.exclude` written as a single string switched the skill router off silently.
+- Author details are now "PromptGate contributors"; maintainer-only notes left the repository; the name is covered in the store screenshots.
 
 ## 1.4.0 — 2026-11-26 — spelling and handoff
 - Spelling auto-fix for English and Vietnamese (`scripts/lib/spell.js`), shared by every edition through `cleanFiller()`: common typos, teen-code shorthand (`ko` → `không`), Vietnamese tone marks on the wrong vowel (`cuả` → `của`, `sưả` → `sửa`), Telex keys left unconverted (`YTooi` → `Tôi`), and `i`/`im` → `I`/`I'm` in English text only. Code spans, URLs, paths and file names are never touched.
@@ -38,6 +46,7 @@
 - 0.1.1: panel buttons were unclickable (focus inside the panel rebuilt it mid-click); multi-line rewrites are now inserted via a synthetic paste so each line stays its own paragraph. Verified on the live claude.ai.
 - 0.1.2: panel height is capped to the space available above or below the composer (it ran off-screen at 1280×800). Store screenshots added in `extension/store/`.
 - 0.1.3: bundles all five packs (general, coding, writing, business, hospitality) like the plugin; the unused Pro key field is gone from the popup. Zip rebuilt for the store.
+- 0.1.4: bundles the 1.4.0 engine (spelling auto-fix, handoff block in version C). Zip built for the store (`dist/promptgate-extension-0.1.4.zip`); not submitted yet.
 - 0.1.2 submitted to the Chrome Web Store on 2026-11-03 and approved. Listing: https://chromewebstore.google.com/detail/ohfifdheanlidimoffbkbkednifkpiae
 
 ## 1.2.0 — 2026-11-02

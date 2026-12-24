@@ -1,42 +1,10 @@
 # PromptGate
 
-**Cánh cổng giữa bàn phím và Claude.** Mỗi prompt bạn gõ trong Claude Code được chấm điểm trong vài mili-giây. Prompt yếu bị chặn và trả lại cho bạn dưới dạng gọn hơn, sâu hơn. Prompt tốt đi thẳng, không ai làm phiền. Toàn bộ lịch sử prompt trên máy được quét cục bộ để bạn thấy thói quen và tiến bộ của mình.
+[![tests](https://github.com/huuthanhueh-debug/promptgate/actions/workflows/test.yml/badge.svg)](https://github.com/huuthanhueh-debug/promptgate/actions/workflows/test.yml) [![license: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE) [![node >=18](https://img.shields.io/badge/node-%3E%3D18-brightgreen.svg)](package.json) [![release](https://img.shields.io/github/v/release/huuthanhueh-debug/promptgate?filter=v*)](https://github.com/huuthanhueh-debug/promptgate/releases)
 
-[English](README.md) · [Đặc tả](docs/SPEC.md) · [Hướng dẫn cài cho văn phòng](docs/TEAM-INSTALL.vi.md) · [Trang Gumroad (miễn phí)](https://thequietconcierge.gumroad.com/l/promptgate)
+**Cánh cổng giữa bàn phím và Claude.** Nó đọc prompt trước Claude: chấm điểm, đưa bản viết tốt hơn, gợi ý model nào là đủ, và chọn skill phù hợp. Chạy bằng quy tắc ngay trên máy, không thư viện ngoài, tiếng Việt và tiếng Anh. Miễn phí, giấy phép MIT.
 
-```
-PromptGate ▸ 32/100 · sửa lỗi · chiều sâu chuẩn
-Thiếu: mục tiêu, ngữ cảnh, ràng buộc, tiêu chí hoàn thành · Thừa: 1 câu xã giao
-Mẹo: Bắt đầu bằng một động từ + đối tượng cụ thể thay vì "cái này / nó".
-──── Bản gợi ý (copy, điền ⟨…⟩, gửi lại) ────
-Mục tiêu: Sửa lỗi app, nó không chạy
-Ngữ cảnh: ⟨file / đường dẫn / thông báo lỗi / dữ liệu liên quan⟩
-Đầu ra: nguyên nhân gốc + bản sửa + cách xác nhận đã hết lỗi
-Ràng buộc: ⟨điều không được đổi, giới hạn, ưu tiên⟩
-Hoàn thành khi: tái hiện được lỗi trước khi sửa, sau khi sửa không còn, test liên quan vẫn pass
-Kiểm tra lại kết quả trước khi trả lời.
-──────────────────────────────────────────
-Gửi nguyên bản: thêm // ở đầu · Chế độ: /promptgate:config gentle | off
-```
-
-## Hai cách phản ứng (bạn chọn)
-
-**Đề xuất (mặc định).** Prompt yếu không bị chặn. Claude viết trước ba bản viết lại kiểu chuyên gia, tự điền mọi chỗ thiếu từ ngữ cảnh hội thoại (file nào, đầu ra gì, lúc nào là xong) và hiện thành nút bấm:
-
-```
-A · Gọn     — ngắn nhất, chỉ ý định cốt lõi + 1 dòng đầu ra
-B · Chuẩn   — mục tiêu, ngữ cảnh, đầu ra, ràng buộc, hoàn thành khi
-C · Sâu     — như B + kế hoạch ngắn, ca biên, tự kiểm tra, làm trọn   (Khuyên dùng)
-Gửi nguyên bản
-```
-
-Bấm một nút, Claude làm theo bản đó. Không phải gõ lại gì. Nút khuyên dùng theo chiều sâu nhận diện: nhẹ → A, chuẩn → B, sâu → C.
-
-**Chặn.** `/promptgate:config block` bật lại cổng cổ điển: prompt bị dừng, bản viết lại theo quy tắc (có chỗ trống ⟨…⟩) hiện ra để bạn gửi lại.
-
-## Vì sao
-
-Hai thứ làm bạn tốn tiền với Claude: chữ thừa (chào hỏi, "làm ơn", lặp ý) và chữ thiếu (file nào, muốn nhận gì, lúc nào là xong). PromptGate cắt cái thứ nhất và đòi cái thứ hai. Với việc lớn, nó thêm đúng những dòng khiến Claude lập kế hoạch, tự kiểm tra và làm trọn thay vì dừng giữa chừng. Việc nhỏ thì giữ nhẹ.
+[English](README.md) · [Model router](docs/model-router.md) · [Skill router](docs/skill-router.md) · [Đặc tả](docs/SPEC.md) · [Cài cho văn phòng](docs/TEAM-INSTALL.vi.md)
 
 ## Cài đặt
 
@@ -45,71 +13,97 @@ claude plugin marketplace add huuthanhueh-debug/promptgate
 claude plugin install promptgate@promptgate
 ```
 
-Khởi động lại Claude Code. Gõ prompt như bình thường. Không cần cấu hình gì thêm.
+Khởi động lại Claude Code rồi gõ prompt như bình thường. Cần Node.js 18+. Chạy trên CLI, tab Code của app Claude desktop và VS Code, trên Windows, macOS, Linux.
 
-Cần Node.js 18+ (đã có sẵn nếu bạn cài Claude Code bằng npm). Chạy trên CLI, tab Code của app Claude desktop và VS Code. Windows, macOS, Linux.
+## Có gì
 
-## Cách chấm điểm (0–100)
-
-| Chiều | Điểm | Nhìn vào gì |
+| Tính năng | Làm gì | Dùng ở đâu |
 |---|---|---|
-| Mục tiêu | 25 | động từ hành động + đối tượng cụ thể; phạt "cái này / nó" không có tham chiếu |
-| Ngữ cảnh | 15 | đường dẫn, URL, tên hàm, thông báo lỗi, nội dung dán kèm, `@file` |
-| Đầu ra | 15 | định dạng, độ dài, ngôn ngữ, cấu trúc, nơi lưu |
-| Ràng buộc | 15 | phải / không được / chỉ / giữ nguyên / giới hạn |
-| Hoàn thành | 10 | "xong khi…", test pass, cách xác nhận |
-| Tiết kiệm | 10 | phạt câu xã giao và dài dòng ít thông tin |
-| Khớp chiều sâu | 10 | việc lớn nên có cue lập kế hoạch/kiểm tra; việc nhỏ thì không |
+| **Chấm điểm prompt** | 0–100 theo mục tiêu, ngữ cảnh, đầu ra, ràng buộc, tiêu chí xong | plugin, tray, claude.ai |
+| **Bản viết lại A / B / C** | prompt yếu được trả lại thành ba bản đã điền sẵn, bấm chọn | plugin, tray, claude.ai |
+| **Sửa chính tả (Việt/Anh)** | lỗi gõ, viết tắt, đặt sai dấu, Telex chưa chuyển; không đụng code, URL, đường dẫn | plugin, tray, claude.ai |
+| **Gợi ý model** | mỗi prompt một dòng: model và effort nào là đủ, đổi giữa phiên có lời không | plugin, tray, claude.ai |
+| **Chọn skill** | chọn skill/plugin đã cài hợp với prompt, để Claude nạp đúng thay vì đoán theo tên | hook, tray |
+| **Việc nhiều phiên** | việc dài được thêm khối bàn giao; đầu phiên tự đọc `GOAL.md` / `HANDOFF.md` | plugin |
+| **Báo cáo lịch sử** | quét lịch sử trên máy: prompt yếu, thói quen, xu hướng tuần, dashboard HTML | plugin |
+| **Kiểm tra cài đặt** | xem mọi phiên bản trên máy đã chạy chưa | plugin |
+| **Gói ngành** | `general`, `coding`, `writing`, `business`, `hospitality`, thêm gói của bạn | tất cả |
 
-Loại việc (hỏi, sửa nhỏ, xây dựng, sửa lỗi, phân tích, viết, review, vận hành) được nhận diện từ văn bản và quyết định hồ sơ chiều sâu: **nhẹ**, **chuẩn**, **sâu**. Ghi đè bằng từ `nhanh` hoặc `max` / `ultrathink` trong prompt.
+## Cổng chấm prompt
 
-## Chế độ
+```
+PromptGate ▸ 32/100 · sửa lỗi · chiều sâu chuẩn
+Thiếu: mục tiêu, ngữ cảnh, ràng buộc, tiêu chí hoàn thành · Thừa: 1 câu xã giao
+Mẹo: Bắt đầu bằng một động từ + đối tượng cụ thể thay vì "cái này / nó".
+```
 
-| Chế độ | Yếu dưới (đề xuất hoặc chặn) | Hiện điểm dưới |
+**Đề xuất (mặc định).** Không chặn gì. Claude viết ba bản, tự điền chỗ thiếu từ hội thoại và hiện thành nút bấm:
+
+```
+A · Gọn     — ý chính + 1 dòng đầu ra
+B · Chuẩn   — mục tiêu, ngữ cảnh, đầu ra, ràng buộc, hoàn thành khi
+C · Sâu     — như B + kế hoạch ngắn, ca biên, tự kiểm tra, làm trọn   (Khuyên dùng)
+Gửi nguyên bản
+```
+
+**Chặn.** `/promptgate:config block` dừng prompt yếu và đưa bản viết lại có chỗ trống ⟨…⟩ để bạn điền.
+
+| Chế độ | Yếu dưới | Hiện điểm dưới |
 |---|---|---|
 | `strict` | 70 | luôn |
 | `balanced` (mặc định) | 50 | 75 |
 | `gentle` | 30 | không |
 | `off` | – | – |
 
-`/promptgate:config <chế độ>`. Theo project: tạo file `.promptgate.json` ở gốc repo với `mode`, `blockBelow`, `showBelow`, `minWords`, `language`.
+Thêm `//` ở đầu prompt để bỏ qua một lần. Câu ngắn kiểu "ok", lệnh `/…` và sự kiện tự động không bị đụng. Theo từng dự án: tạo `.promptgate.json` ở gốc repo với `mode`, `blockBelow`, `showBelow`, `minWords`, `language`.
 
-Sau một lần chặn, prompt kế tiếp trong cùng phiên luôn được đi qua (một ý chỉ bị chặn một lần). Thêm `//` ở đầu để bỏ qua một lần. Câu ngắn kiểu "ok", "tiếp đi", lệnh `/…` và sự kiện tự động (scheduled task, vòng lặp, báo cáo subagent) không bao giờ bị đụng.
+## Gợi ý model
+
+Mỗi prompt có một dòng như `Sonnet · effort medium · /model sonnet`. Nó tính cả chi phí nạp lại ngữ cảnh, nên khi đổi model tốn hơn phần tiết kiệm thì nó bảo giữ nguyên. Nó chỉ gợi ý, bạn tự gõ lệnh. Tắt bằng `/promptgate:router off`. Trọng số độ khó là ước lượng, chưa đo theo kết quả: xem [docs/model-router.md](docs/model-router.md).
+
+## Chọn skill
+
+Khi cài nhiều plugin, Claude Code chỉ đưa cho Claude tên của phần lớn skill. Bộ chọn skill giữ mô tả trong một chỉ mục trên máy và chỉ ra một đến ba skill hợp nhất. Đây là hook riêng, bạn tự bật, chạy từ bản clone của kho:
+
+```bash
+git clone https://github.com/huuthanhueh-debug/promptgate
+cd promptgate
+node scripts/pg-cli.js skills install     # ghi ~/.claude/settings.json, có sao lưu
+```
+
+`node scripts/pg-cli.js skills "<prompt>"` cho biết vì sao chọn, `skills uninstall` gỡ hook. Sở thích và skill riêng của bạn đặt trong `~/.claude/promptgate/skill-intents.json`. Nó chạy theo quy tắc nên câu diễn đạt lạ có thể không được gợi ý hoặc gợi ý sai: [docs/skill-router.md](docs/skill-router.md).
+
+## Các phiên bản khác
+
+- **Tray Windows**: bôi đen chữ trong bất kỳ app nào, nhấn **Ctrl+Alt+P**, chọn A/B/C. Clone kho rồi chạy `tray\PromptGate.cmd`. Xem [tray/README.vi.md](tray/README.vi.md).
+- **claude.ai**: [Chrome Web Store](https://chromewebstore.google.com/detail/ohfifdheanlidimoffbkbkednifkpiae) (có thể cũ hơn kho này), hoặc tự nạp [`extension/`](extension/README.vi.md).
+- **PromptGate Video (bản thử)**: app dựng video offline, có prompt cho 11 công cụ AI video, chạy trên máy tính và Android (APK). Xem [video/README.vi.md](video/README.vi.md); chạy `npm start`.
+- **App của bạn**: engine là một module Node, xem [docs/INTEGRATION.md](docs/INTEGRATION.md).
 
 ## Lệnh
 
 | Lệnh | Việc |
 |---|---|
-| `/promptgate:status` | chế độ, bộ não, gói, thống kê 7 ngày |
-| `/promptgate:optimize <text>` | chấm + viết lại theo yêu cầu, không chặn |
-| `/promptgate:history [ngày\|--all]` | quét toàn bộ lịch sử trên máy, ra báo cáo |
+| `/promptgate:status` | chế độ, gói, thống kê 7 ngày |
+| `/promptgate:optimize <text>` | chấm và viết lại theo yêu cầu |
+| `/promptgate:history [ngày\|--all]` | báo cáo từ lịch sử trên máy |
 | `/promptgate:config <strict\|balanced\|gentle\|off>` | độ khó tính |
-| `/promptgate:doctor [--fix]` | kiểm tra cả ba phiên bản đang chạy chưa: plugin + hook, tray Windows, extension claude.ai, widget văn phòng; `--fix` bật tray và build lại extension |
-| `/promptgate:brain <rules\|llm>` | bộ não viết lại (llm = tầng 2 qua `claude -p` của bạn) |
+| `/promptgate:route <prompt>` | model và effort nào là đủ |
+| `/promptgate:router <on\|off\|saver\|balanced\|quality\|status>` | cấu hình gợi ý model |
+| `/promptgate:doctor [--fix]` | kiểm tra cài đặt |
+| `/promptgate:brain <rules\|llm>` | viết lại bằng quy tắc, hoặc bằng `claude -p` của bạn |
 
 ## Riêng tư
 
-Mọi thứ chạy trên máy bạn. Hook không gửi prompt đi đâu. Log tại `~/.claude/promptgate/log.jsonl` chỉ lưu điểm và loại việc, không lưu nội dung. Báo cáo lịch sử ghi vào `~/.claude/promptgate/reports/`. Không telemetry, không tài khoản. Tầng 2 (tùy chọn) dùng chính đăng nhập `claude -p` của bạn (hoặc `ANTHROPIC_API_KEY`), chỉ chạy trên prompt bạn vừa gõ, không bao giờ chạy trên lịch sử.
+Mọi thứ chạy trên máy bạn. Không telemetry, không tài khoản, không dùng mạng. Log chỉ lưu điểm và loại việc, không lưu nội dung prompt. Ngoại lệ duy nhất đang tắt sẵn: `brain llm` gửi prompt bạn vừa gõ qua đăng nhập Claude hoặc API key của chính bạn. Xem [SECURITY.md](SECURITY.md).
 
-## Miễn phí toàn bộ
+## Đóng góp
 
-Từ 1.3.0 không còn bản Pro. Toàn bộ sản phẩm nằm trong repo này, giấy phép MIT:
+Hoan nghênh issue và pull request, nhất là gói ngành mới và nhóm skill mới.
 
-- Cổng thời gian thực với chế độ gợi ý A/B/C, viết lại theo quy tắc, VI/EN.
-- **Năm gói ngành** trong [`packs/`](packs/): `general`, `coding` (lập trình), `writing` (viết), `business` (kinh doanh), `hospitality` (khách sạn & dịch vụ). Mỗi gói thêm nhận diện loại việc, định dạng đầu ra mặc định và tiêu chí hoàn thành cho ngành đó, song ngữ Việt-Anh.
-- Tầng 2 viết lại bằng LLM qua chính đăng nhập `claude -p` của bạn (`/promptgate:brain llm`), không cần key.
-- Báo cáo lịch sử đầy đủ: theo project, xu hướng tuần, 20 prompt yếu nhất kèm bản viết lại, dashboard HTML.
-- Công cụ phím tắt Windows và extension claude.ai.
+```bash
+npm test
+node scripts/optimize.js "prompt của bạn"
+```
 
-Gói riêng của bạn: thả thêm file `*.json` vào `~/.claude/promptgate/packs/`, chúng được gộp lên trên các gói có sẵn (cùng cấu trúc với `packs/general.json`).
-
-Nếu PromptGate giúp bạn tiết kiệm token, một ngôi sao trên GitHub hoặc một lần ghé bộ công cụ khách sạn tại [thequietconcierge.gumroad.com](https://thequietconcierge.gumroad.com) là lời cảm ơn đủ rồi. PromptGate cũng được đăng miễn phí ở đó để ai mua tài liệu đều thấy.
-
-## Lộ trình
-
-- **Pha 1 (xong, 1.0)**: plugin Claude Code.
-- **Pha 2 (xong, 1.2)**: công cụ chạy nền Windows có phím tắt toàn cục, cùng engine cho app Claude desktop và mọi cửa sổ khác. Bôi đen, nhấn Ctrl+Alt+P, chọn A/B/C. Xem [tray/README.vi.md](tray/README.vi.md); chạy `tray\PromptGate.cmd` hoặc `npm run tray`.
-- **Pha 3 (xong)**: Chrome extension cho claude.ai, [đã có trên Chrome Web Store](https://chromewebstore.google.com/detail/ohfifdheanlidimoffbkbkednifkpiae). Mã nguồn và cài thủ công trong [`extension/`](extension/README.vi.md).
-- **PromptGate Video (bản thử)**: app dựng video offline, có prompt cho 11 công cụ AI video, chạy trên máy tính và Android (APK). Xem [video/README.vi.md](video/README.vi.md); chạy `npm run video`.
-
-MIT © The Quiet Concierge
+MIT © PromptGate contributors

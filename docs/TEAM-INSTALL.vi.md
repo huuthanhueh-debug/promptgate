@@ -42,4 +42,4 @@ Từ 1.3.0 bốn gói ngành **Khách sạn & dịch vụ** (SOP, pre-opening, �
 claude plugin uninstall promptgate@promptgate
 ```
 
-Hỗ trợ: huuthanhueh@gmail.com
+Hỗ trợ: mở issue tại https://github.com/huuthanhueh-debug/promptgate/issues

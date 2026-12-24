@@ -178,11 +178,12 @@ function analyze(text, opts) {
   };
 }
 
+// The lookbehinds only skip starts that cannot match, so a long run of blanks or dots stays linear.
 function tidyPunct(t) {
   return t
-    .replace(/\s+([,.!?;:])/g, '$1')                 // "word ," → "word,"
+    .replace(/(?<!\s)\s+([,.!?;:])/g, '$1')           // "word ," → "word,"
     .replace(/([,.!?;:])[\s,.!?;:]+(?=\S)/g, '$1 ')  // ",  !?" clusters inside → single mark + space
-    .replace(/[\s,.!?;:]*([.!?])[\s,.!?;:]*$/, '$1') // trailing cluster → one terminal mark
+    .replace(/(?<![\s,.!?;:])[\s,.!?;:]*([.!?])[\s,;:]*$/, '$1') // trailing cluster → one terminal mark
     .replace(/[,;:]+$/, '')                           // dangling comma/semicolon at the end
     .replace(/[ \t]{2,}/g, ' ')
     .replace(/^\s*[,.;:!?]+\s*/, '')
@@ -190,13 +191,71 @@ function tidyPunct(t) {
     .trim();
 }
 
+// Politeness is cut from the rewrite only where it frames the request: a run of filler at the very
+// start or the very end of the prompt. Anywhere else it is usually the request itself ("viết email
+// xin lỗi khách", "a thank you note", "a sign saying please wait"), so it stays.
+const EDGE_PHRASES = [...L.FILLER_PHRASES, ...L.FILLER_EDGE].map(fixB);
+const PARTICLES = fixB(L.FILLER_PARTICLES);
+const GAP = /^[\s,;.!?…]*$/;                        // all that may lie between filler and the edge, or more filler
+const SET_OFF_BEFORE = /(?:^|[,;.!?…])\s*$/;
+const SET_OFF_AFTER = /^\s*(?:[,;!?…]|\.+(?:\s|$)|$)/;
+const HANDED_OVER = /(?::\s|["“‘«])[^.!?…\n]*$/;    // after "label: " or a quote mark comes text to work on, not filler
+const GLUE = '\\/.@#-';                             // thanks.js, say-thanks, @please: a name, not a courtesy
+
+function fillerSpans(t) {
+  const found = [];
+  const scan = (re, phrase) => {
+    for (const m of t.matchAll(re)) {
+      const s = m.index, e = s + m[0].length;
+      const glued = (s > 0 && GLUE.includes(t[s - 1])) || (e < t.length && GLUE.includes(t[e]) && /[\p{L}\p{N}_]/u.test(t[e + 1] || ''));
+      if (!glued) found.push({ s, e, text: m[0], phrase });
+    }
+  };
+  for (const re of EDGE_PHRASES) scan(re, true);
+  scan(PARTICLES, false);
+  found.sort((x, y) => x.s - y.s || y.e - x.e);
+  const spans = [];
+  for (const sp of found) if (!spans.length || sp.s >= spans[spans.length - 1].e) spans.push(sp);
+  return spans;
+}
+
+function cutEdgeFiller(t) {
+  const spans = fillerSpans(t);
+  const cut = new Set();
+  // In from the start, as long as nothing but gaps and filler has been met.
+  let i = 0;
+  for (let pos = 0; i < spans.length; i++) {
+    const sp = spans[i], next = spans[i + 1];
+    if (!GAP.test(t.slice(pos, sp.s))) break;
+    const apart = SET_OFF_AFTER.test(t.slice(sp.e)) || (next && !t.slice(sp.e, next.s).trim());
+    if (sp.phrase && L.FILLER_DETACHED.test(sp.text) && !apart) break;
+    cut.add(sp);
+    pos = sp.e;
+  }
+  // In from the end, the same way.
+  const tail = [];
+  let end = t.length;
+  for (let j = spans.length - 1; j >= i; j--) {
+    const sp = spans[j], prev = spans[j - 1];
+    if (!GAP.test(t.slice(sp.e, end))) break;
+    if (sp.phrase && L.FILLER_OPENERS.test(sp.text)) break;
+    const apart = SET_OFF_BEFORE.test(t.slice(0, sp.s)) || (prev && !t.slice(prev.e, sp.s).trim());
+    if (sp.phrase && L.FILLER_DETACHED.test(sp.text) && !apart) break;
+    tail.push(sp);
+    end = sp.s;
+  }
+  if (!HANDED_OVER.test(t.slice(0, end))) for (const sp of tail) cut.add(sp);
+  let out = '', at = 0;
+  for (const sp of spans) if (cut.has(sp)) { out += t.slice(at, sp.s) + ' '; at = sp.e; }
+  // Particles sit at the end of a clause by definition ("…cho khách sạn nhé, đẹp chút"): cut wherever they are.
+  return (out + t.slice(at)).replace(PARTICLES, ' ');
+}
+
 function cleanFiller(text) {
-  let t = fixSpelling(text.trim());
-  for (const re of R.FILLER) t = t.replace(re, ' ');
-  t = tidyPunct(t);
+  let t = tidyPunct(cutEdgeFiller(fixSpelling(text.trim())));
   for (let i = 0; i < 2; i++) {
     for (const re of R.LEAD_FILLER) t = t.replace(re, (m, off) => (off === 0 ? '' : ' '));
-    t = tidyPunct(t);
+    t = tidyPunct(cutEdgeFiller(t)); // a lead-in just removed may have uncovered filler: "Ok, làm ơn sửa…"
   }
   return t ? t.charAt(0).toUpperCase() + t.slice(1) : t;
 }

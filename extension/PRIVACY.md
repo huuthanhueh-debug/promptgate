@@ -1,6 +1,6 @@
 # PromptGate for claude.ai — Privacy Policy / Chính sách riêng tư
 
-Last updated: 2026-11-02 · Publisher: The Quiet Concierge · Contact: huuthanhueh@gmail.com
+Last updated: 2026-11-02 · Publisher: PromptGate contributors · Contact: https://github.com/huuthanhueh-debug/promptgate/issues
 
 ## English
 

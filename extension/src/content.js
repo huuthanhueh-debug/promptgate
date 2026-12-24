@@ -26,6 +26,7 @@
     .pg-meta { opacity: .75; font-size: 12px; }
     .pg-chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0 2px; }
     .pg-chip { background: #3a3a38; border-radius: 999px; padding: 2px 8px; font-size: 11px; }
+    .pg-route { margin: 6px 0 2px; color: #9fc2ff; opacity: 1; }
     .pg-card { border: 1px solid #3d3d3b; border-radius: 10px; padding: 8px; margin-top: 8px; }
     .pg-card.rec { border-color: #7aa7ff; }
     .pg-card h4 { margin: 0 0 4px; font-size: 12px; display: flex; justify-content: space-between; gap: 6px; }
@@ -126,7 +127,7 @@
       panel.append(el('div', 'pg-meta', PG.ui(fallbackLang()).empty));
       return;
     }
-    const v = PG.variants(text, { language: settings.language, depth: settings.depthProfile }, pageContext());
+    const v = PG.variants(text, { language: settings.language, depth: settings.depthProfile, router: settings.router }, pageContext());
     const ev = v.ev;
     const T = ev.T;
     const U = PG.ui(ev.lang);
@@ -146,6 +147,7 @@
       chips.append(el('span', 'pg-meta', U.complete));
     }
     panel.append(chips);
+    if (ev.routeText) panel.append(el('div', 'pg-meta pg-route', ev.routeText));
     panel.append(el('div', 'pg-meta', U.variants));
 
     for (const k of ['A', 'B', 'C']) {
