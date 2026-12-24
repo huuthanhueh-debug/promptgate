@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no, interactive-widget=resizes-content">
+<meta name="theme-color" content="#0b0f17">
+<meta name="color-scheme" content="dark">
+<meta name="mobile-web-app-capable" content="yes">
+<title>VoiceDesk</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div id="app" data-state="boot">
+
+  <header class="bar">
+    <span class="dot" id="dot"></span>
+    <strong class="brand">VoiceDesk</strong>
+    <span class="status" id="status">Đang khởi động</span>
+    <span class="spacer"></span>
+    <button class="chip" id="btn-fit" type="button" hidden>Vừa khung</button>
+    <button class="icon" id="btn-settings" type="button" aria-label="Cài đặt">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10" /><circle cx="16" cy="7" r="2.2" /><circle cx="8" cy="17" r="2.2" /></svg>
+    </button>
+  </header>
+
+  <main class="stage" id="stage">
+    <div class="view" id="view">
+      <canvas id="screen" width="16" height="9"></canvas>
+      <div class="cursor" id="cursor" hidden>
+        <svg viewBox="0 0 16 22" aria-hidden="true"><path d="M1 1v17.5l4.4-4.1 2.9 6.6 2.6-1.1-2.9-6.5h6z" fill="#fff" stroke="#000" stroke-width="1.2" stroke-linejoin="round" /></svg>
+      </div>
+    </div>
+  </main>
+
+  <section class="panel" id="panel">
+    <div class="log" id="log" role="log" aria-live="polite">
+      <div class="intro" id="intro">
+        <p class="intro-title">Chạm vào màn hình để nhấp, hoặc bấm micro và nói.</p>
+        <p class="intro-sub">Giữ lâu để nhấp phải · hai ngón để cuộn · chụm để phóng to</p>
+        <div class="samples" id="samples">
+          <button type="button" class="sample">Mở Outlook</button>
+          <button type="button" class="sample">Mở Chrome</button>
+          <button type="button" class="sample">Mở thư mục Tải xuống</button>
+          <button type="button" class="sample">Màn hình nền</button>
+        </div>
+      </div>
+    </div>
+    <div class="heard" id="heard" hidden></div>
+    <div class="dock">
+      <button class="tool" id="btn-keys" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5" /><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M7.5 14h9" /></svg>
+        <span>Bàn phím</span>
+      </button>
+      <button class="mic" id="btn-mic" type="button" aria-label="Nói lệnh" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" /></svg>
+      </button>
+      <button class="tool stop" id="btn-stop" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="2" /></svg>
+        <span>Dừng</span>
+      </button>
+    </div>
+  </section>
+
+  <div class="scrim" id="scrim" hidden></div>
+
+  <section class="sheet" id="sheet-keys" hidden aria-label="Bàn phím">
+    <div class="grab"></div>
+    <textarea id="keys-text" rows="2" placeholder="Nhập chữ cần gõ, hoặc một câu lệnh" autocapitalize="sentences" spellcheck="false"></textarea>
+    <div class="row">
+      <button class="btn" id="keys-type" type="button">Gõ vào máy</button>
+      <button class="btn" id="keys-enter" type="button">Gõ rồi Enter</button>
+      <button class="btn accent" id="keys-cmd" type="button">Ra lệnh</button>
+    </div>
+    <div class="keys" id="keys">
+      <button type="button" data-k="esc">Esc</button>
+      <button type="button" data-k="tab">Tab</button>
+      <button type="button" data-k="enter">Enter</button>
+      <button type="button" data-k="backspace">⌫</button>
+      <button type="button" data-k="delete">Del</button>
+      <button type="button" data-k="up">↑</button>
+      <button type="button" data-k="down">↓</button>
+      <button type="button" data-k="left">←</button>
+      <button type="button" data-k="right">→</button>
+      <button type="button" data-k="home">Home</button>
+      <button type="button" data-k="end">End</button>
+      <button type="button" data-k="page_up">PgUp</button>
+      <button type="button" data-k="page_down">PgDn</button>
+      <button type="button" data-k="win">Win</button>
+      <button type="button" data-k="ctrl+c">Ctrl C</button>
+      <button type="button" data-k="ctrl+v">Ctrl V</button>
+      <button type="button" data-k="ctrl+x">Ctrl X</button>
+      <button type="button" data-k="ctrl+z">Ctrl Z</button>
+      <button type="button" data-k="ctrl+a">Ctrl A</button>
+      <button type="button" data-k="ctrl+s">Ctrl S</button>
+      <button type="button" data-k="ctrl+f">Ctrl F</button>
+      <button type="button" data-k="ctrl+t">Ctrl T</button>
+      <button type="button" data-k="ctrl+w">Ctrl W</button>
+      <button type="button" data-k="alt+tab">Alt Tab</button>
+      <button type="button" data-k="alt+f4">Alt F4</button>
+      <button type="button" data-k="win+d">Win D</button>
+      <button type="button" data-k="win+e">Win E</button>
+      <button type="button" data-k="f5">F5</button>
+    </div>
+  </section>
+
+  <section class="sheet" id="sheet-settings" hidden aria-label="Cài đặt">
+    <div class="grab"></div>
+    <h2>Cài đặt</h2>
+    <div class="field">
+      <span class="label">Cách điều khiển</span>
+      <div class="seg" data-set="mode">
+        <button type="button" data-v="touch">Chạm trực tiếp</button>
+        <button type="button" data-v="trackpad">Bàn rê</button>
+      </div>
+    </div>
+    <div class="field">
+      <span class="label">Hình ảnh</span>
+      <div class="seg" data-set="quality">
+        <button type="button" data-v="auto">Tự động</button>
+        <button type="button" data-v="low">Tiết kiệm</button>
+        <button type="button" data-v="high">Nét nhất</button>
+      </div>
+    </div>
+    <div class="field">
+      <span class="label">Ngôn ngữ giọng nói</span>
+      <div class="seg" data-set="lang">
+        <button type="button" data-v="vi-VN">Tiếng Việt</button>
+        <button type="button" data-v="en-US">English</button>
+      </div>
+    </div>
+    <div class="field">
+      <span class="label">Đọc to câu trả lời</span>
+      <div class="seg" data-set="tts">
+        <button type="button" data-v="0">Tắt</button>
+        <button type="button" data-v="1">Bật</button>
+      </div>
+    </div>
+    <div class="field" id="field-monitor" hidden>
+      <span class="label">Màn hình máy tính</span>
+      <div class="seg" data-set="monitor" id="seg-monitor"></div>
+    </div>
+    <p class="meta" id="meta"></p>
+    <button class="btn ghost danger" id="btn-forget" type="button">Quên thiết bị này</button>
+  </section>
+
+  <div class="modal" id="confirm" hidden role="alertdialog" aria-modal="true" aria-labelledby="confirm-title">
+    <div class="card">
+      <p class="eyebrow">Cần xác nhận</p>
+      <h2 id="confirm-title"></h2>
+      <pre id="confirm-details"></pre>
+      <div class="row">
+        <button class="btn" id="confirm-no" type="button">Hủy</button>
+        <button class="btn talk" id="confirm-mic" type="button" aria-label="Trả lời bằng giọng nói" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" /></svg>
+        </button>
+        <button class="btn accent" id="confirm-yes" type="button">Đồng ý</button>
+      </div>
+      <p class="hint">Bấm micro để trả lời bằng giọng nói: “đồng ý” hoặc “hủy”.</p>
+    </div>
+  </div>
+
+  <div class="veil" id="veil">
+    <div class="card">
+      <div class="spinner" id="veil-spin"></div>
+      <h2 id="veil-title">VoiceDesk</h2>
+      <p id="veil-text"></p>
+      <input id="veil-input" type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Dán mã hoặc link ghép nối" hidden>
+      <button class="btn accent" id="veil-btn" type="button" hidden></button>
+    </div>
+  </div>
+
+</div>
+<script src="/app.js" defer></script>
+</body>
+</html>

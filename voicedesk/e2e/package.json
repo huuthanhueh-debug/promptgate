@@ -1,0 +1,7 @@
+{
+  "name": "voicedesk-e2e",
+  "private": true,
+  "description": "End-to-end check: a touch-screen phone browser drives a mock PC desktop through the real VoiceDesk host.",
+  "scripts": { "test": "node run.js" },
+  "devDependencies": { "playwright": "1.63.0" }
+}

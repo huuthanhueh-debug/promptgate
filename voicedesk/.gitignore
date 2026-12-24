@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+e2e/out/
+api_key.txt
+config.json
+audit.jsonl
+pair.html
+node_modules/
+package-lock.json

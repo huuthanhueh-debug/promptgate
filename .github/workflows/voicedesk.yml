@@ -1,0 +1,118 @@
+name: voicedesk
+on:
+  push:
+    branches: [main]
+    paths: ['voicedesk/**', '.github/workflows/voicedesk.yml']
+  pull_request:
+    paths: ['voicedesk/**', '.github/workflows/voicedesk.yml']
+permissions:
+  contents: read
+concurrency:
+  group: voicedesk-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  linux:
+    name: tests (ubuntu, py${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.12', '3.13']
+    defaults:
+      run:
+        working-directory: voicedesk
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: sudo apt-get update && sudo apt-get install -y xvfb libtk8.6
+      - run: python -m pip install -q -r requirements-dev.txt
+      - name: Tests on a virtual display (real screen capture, mouse and keyboard)
+        run: xvfb-run -a -s "-screen 0 1280x720x24" python -m pytest tests -rs
+
+  windows:
+    name: tests (windows, py${{ matrix.python }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.12', '3.13']
+    defaults:
+      run:
+        working-directory: voicedesk
+        shell: cmd
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Setup.cmd, the installer a user double-clicks
+        run: call Setup.cmd
+      - name: Start.cmd runs
+        run: call Start.cmd --version
+      - run: .venv\Scripts\python -m pip install -q pytest
+      - name: Tests on the real Windows desktop (SendInput typing, DPI, screen capture)
+        run: .venv\Scripts\python -m pytest tests -rs
+      - name: The same from a folder with a space in its name (installer, launchers, Startup entry)
+        run: |
+          set "DEST=%RUNNER_TEMP%\My Apps (test)\VoiceDesk"
+          robocopy . "%DEST%" /E /XD .venv .pytest_cache __pycache__ /NFL /NDL /NJH /NJS
+          if errorlevel 8 exit /b 1
+          cd /d "%DEST%" || exit /b 1
+          call Setup.cmd || exit /b 1
+          call Start.cmd --version || exit /b 1
+          .venv\Scripts\python -m pip install -q pytest || exit /b 1
+          .venv\Scripts\python -m pytest tests\test_signin.py -rs -k "windows" || exit /b 1
+
+      - name: Setup.cmd looks past an older Python that comes first on PATH
+        shell: pwsh
+        run: |
+          $fake = Join-Path $env:RUNNER_TEMP 'old-python-first'
+          New-Item -ItemType Directory -Force $fake | Out-Null
+          Set-Content -Path (Join-Path $fake 'python.cmd') -Encoding ascii -Value @(
+            '@echo off',
+            'echo %* | findstr /c:"sys.version_info" >nul && (echo old>"%~dp0asked.txt" & exit /b 1)',
+            'exit /b 0')
+          $dest = Join-Path $env:RUNNER_TEMP 'old-python-copy'
+          New-Item -ItemType Directory -Force $dest | Out-Null
+          Get-ChildItem -Force . | Where-Object { $_.Name -notin '.venv','.pytest_cache','__pycache__' } | Copy-Item -Recurse -Destination $dest
+          Push-Location $dest
+          $env:PATH = "$fake;$env:PATH"
+          cmd /c Setup.cmd
+          if ($LASTEXITCODE -ne 0) { throw "Setup.cmd failed with exit code $LASTEXITCODE" }
+          if (-not (Test-Path (Join-Path $fake 'asked.txt'))) { throw 'the stand-in old python was never consulted' }
+          & .venv\Scripts\python.exe -c "import sys; print(sys.version); raise SystemExit(0 if sys.version_info >= (3, 12) else 1)"
+          if ($LASTEXITCODE -ne 0) { throw 'the environment was built with an old python' }
+          Pop-Location
+
+  e2e:
+    name: phone to PC, end to end
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: voicedesk
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sudo apt-get update && sudo apt-get install -y xvfb
+      - run: python -m pip install -q -r requirements.txt
+      - run: npm install --no-audit --no-fund
+        working-directory: voicedesk/e2e
+      - run: npx playwright install --with-deps chromium
+        working-directory: voicedesk/e2e
+      - name: A touch-screen phone browser drives a mock PC through the real host
+        run: xvfb-run -a -s "-screen 0 1280x720x24" node e2e/run.js
+        env:
+          VOICEDESK_PYTHON: python
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: voicedesk-e2e-screenshots
+          path: voicedesk/e2e/out/
+          if-no-files-found: ignore
