@@ -178,11 +178,12 @@ function analyze(text, opts) {
   };
 }
 
+// The lookbehinds only skip starts that cannot match, so a long run of blanks or dots stays linear.
 function tidyPunct(t) {
   return t
-    .replace(/\s+([,.!?;:])/g, '$1')                 // "word ," → "word,"
+    .replace(/(?<!\s)\s+([,.!?;:])/g, '$1')           // "word ," → "word,"
     .replace(/([,.!?;:])[\s,.!?;:]+(?=\S)/g, '$1 ')  // ",  !?" clusters inside → single mark + space
-    .replace(/[\s,.!?;:]*([.!?])[\s,.!?;:]*$/, '$1') // trailing cluster → one terminal mark
+    .replace(/(?<![\s,.!?;:])[\s,.!?;:]*([.!?])[\s,;:]*$/, '$1') // trailing cluster → one terminal mark
     .replace(/[,;:]+$/, '')                           // dangling comma/semicolon at the end
     .replace(/[ \t]{2,}/g, ' ')
     .replace(/^\s*[,.;:!?]+\s*/, '')

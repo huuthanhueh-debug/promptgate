@@ -24,7 +24,9 @@ const BUILTIN = ['claude-api', 'code-review', 'dataviz', 'init', 'keybindings-he
 
 function skillsConfig(cfg) {
   const own = cfg && cfg.skills && typeof cfg.skills === 'object' ? cfg.skills : {};
-  return Object.assign({ enabled: true, max: 3, echo: 'auto', exclude: [], headless: false }, own);
+  const sc = Object.assign({ enabled: true, max: 3, echo: 'auto', exclude: [], headless: false }, own);
+  sc.exclude = [].concat(sc.exclude || []).filter((x) => typeof x === 'string');   // one string is fine too
+  return sc;
 }
 
 // ---------------------------------------------------------------- index

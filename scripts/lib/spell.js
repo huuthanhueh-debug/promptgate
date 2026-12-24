@@ -51,7 +51,9 @@ const SHORT = {
 const FIXED_CASE = new Set(['PromptGate']);
 
 // Never touched: fenced/inline code, URLs, anything with a slash or backslash (paths), file names, @mentions.
-const PROTECT = /```[\s\S]*?```|`[^`\n]*`|https?:\/\/\S+|[^\s`]*[\/\\][^\s`]*|[^\s`]+\.[A-Za-z]{1,5}(?![\p{L}])|@\S+/gu;
+// The lookbehind starts paths and file names only at the start of a run: a later start cannot match when the first
+// one failed, and trying them all takes quadratic time on long text without spaces.
+const PROTECT = /```[\s\S]*?```|`[^`\n]*`|https?:\/\/\S+|(?<![^\s`])[^\s`]*[\/\\][^\s`]*|(?<![^\s`])[^\s`]+\.[A-Za-z]{1,5}(?![\p{L}])|@\S+/gu;
 
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+');
 const rule = (froms, to, flags) => ({ re: new RegExp(PRE + '(' + [].concat(froms).map(esc).join('|') + ')' + POST, flags), to });

@@ -35,9 +35,13 @@ function routerSummary(cfg) {
   return `on · bias ${rc.bias} · ${limit} · max effort ${rc.maxEffort} · show ${rc.show}${rc.current ? ' · current ' + rc.current : ''}`;
 }
 
+// The text comes from the arguments, or from stdin so the slash command never puts it on a shell line.
 function route(args) {
-  const json = args.includes('--json');
-  const text = args.filter((x) => x !== '--json').join(' ').trim();
+  let raw = args.join(' ').trim();
+  if (!raw.replace('--json', '').trim() && !process.stdin.isTTY) { try { raw = (raw + ' ' + require('fs').readFileSync(0, 'utf8')).trim(); } catch (_) {} }
+  const FLAG = /(?:^|\s)--json(?=\s|$)/;
+  const json = FLAG.test(raw);
+  const text = raw.replace(FLAG, ' ').trim();
   if (!text) { console.log('Usage: pg-cli.js route "<prompt>" [--json]   (which Claude model + effort is enough for this prompt)'); return; }
   const R = require('./lib/router');
   const E = require('./lib/engine');

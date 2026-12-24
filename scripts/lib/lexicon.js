@@ -29,8 +29,10 @@ const HOWTO = /^\s*(?:làm sao|làm thế nào|làm cách nào|cách nào|có c�
 const QUESTION = /^(tại sao|vì sao|sao|như thế nào|thế nào|là gì|có nên|có phải|có thể|bao nhiêu|khi nào|ở đâu|ai|cái gì|liệu|what|why|how|when|where|who|which|is|are|can|could|should|would|does|do|did|will)\b/i;
 
 // Concrete reference detectors (context grounding).
+// path: a later start inside the same run of path characters can never match when the first one failed, so the
+// lookbehind skips it. Without it a long base64 or minified string takes quadratic time (minutes on 100k characters).
 const REFS = {
-  path: /(?:[A-Za-z]:\\|\.{0,2}[\/\\])?[\w.-]+[\/\\][\w.\/\\-]+\.\w{1,6}\b|\b[\w-]+\.(?:js|ts|tsx|jsx|py|json|md|sql|html|css|yml|yaml|xlsx|docx|pdf|csv|env|toml|sh|ps1|java|go|rs|php|vue|svelte)\b/g,
+  path: /(?<![\w.-][\/\\]{0,3})(?:[A-Za-z]:\\|\.{0,2}[\/\\])?[\w.-]+[\/\\][\w.\/\\-]+\.\w{1,6}\b|\b[\w-]{1,255}\.(?:js|ts|tsx|jsx|py|json|md|sql|html|css|yml|yaml|xlsx|docx|pdf|csv|env|toml|sh|ps1|java|go|rs|php|vue|svelte)\b/g,
   url: /https?:\/\/\S+/g,
   code: /`[^`]+`|\b[a-z]+[A-Z]\w+\b|\b\w+_\w+\(?\b|\b[A-Z][a-z]+(?:[A-Z][a-z]+)+\b/g,
   error: /\b(error|exception|traceback|stack ?trace|undefined is not|cannot read|ENOENT|ECONN\w*|TypeError|ReferenceError|SyntaxError|404|500|lỗi:|exit code \d+)\b/gi,

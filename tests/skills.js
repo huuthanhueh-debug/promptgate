@@ -284,6 +284,8 @@ fs.writeFileSync(path.join(HOME, 'config.json'), JSON.stringify({ skills: { enab
 check('skills off → {}', JSON.stringify(hook({ prompt: 'Làm slide cho sếp' }).j) === '{}');
 fs.writeFileSync(path.join(HOME, 'config.json'), JSON.stringify({ mode: 'off' }));
 check('PromptGate off → {}', JSON.stringify(hook({ prompt: 'Làm slide cho sếp' }).j) === '{}');
+fs.writeFileSync(path.join(HOME, 'config.json'), JSON.stringify({ skills: { exclude: 'presentation:*' } }));
+check('exclude written as one string works like a list', ctxOf(hook({ prompt: 'Làm slide cho sếp nhé' })).includes('anthropic-skills:pptx') && !ctxOf(hook({ prompt: 'Làm slide cho sếp nhé' })).includes('presentation:presentation'));
 fs.unlinkSync(path.join(HOME, 'config.json'));
 fs.writeFileSync(path.join(HOME, 'skills-index.json'), '{broken');
 h = hook({ prompt: 'Làm slide cho sếp', transcript_path: path.join(TMP, 'only.jsonl') });

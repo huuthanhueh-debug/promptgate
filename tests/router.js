@@ -460,7 +460,9 @@ check('status keeps working and mentions the router', o.status === 0 && /router/
 for (const n of ['route', 'router']) {
   const f = path.join(ROOT, 'commands', n + '.md');
   const md = fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '';
-  check(`commands/${n}.md runs pg-cli ${n} with $ARGUMENTS`, /allowed-tools: Bash\(node:\*\)/.test(md) && new RegExp('pg-cli\\.js" ' + n + ' \\$ARGUMENTS').test(md), md.slice(0, 80));
+  // route takes free text, so it goes in on stdin; router takes one keyword.
+  const line = n === 'route' ? " <<'PGEOF'\\r?\\n\\$ARGUMENTS\\r?\\nPGEOF" : ' \\$ARGUMENTS';
+  check(`commands/${n}.md runs pg-cli ${n} with $ARGUMENTS`, /allowed-tools: Bash\(node:\*\)/.test(md) && new RegExp('pg-cli\\.js" ' + n + line).test(md), md.slice(0, 80));
 }
 check('config DEFAULTS list the router', require(path.join(ROOT, 'scripts/lib/config.js')).DEFAULTS.router && require(path.join(ROOT, 'scripts/lib/config.js')).DEFAULTS.router.enabled === true);
 

@@ -332,6 +332,30 @@ const sk = spawnSync(process.execPath, [path.join(ROOT, 'tests/skills.js')], { e
 const skSummary = (sk.stdout || '').trim().split('\n').pop() || '';
 check(`tests/skills.js green (${skSummary})`, sk.status === 0, (sk.stdout || '').split('\n').filter((l) => /FAIL/.test(l)).join(' | ') || sk.stderr);
 
+console.log('long text without spaces (base64, minified code, long paths)');
+for (const [name, s] of [['base64', 'QUJD'.repeat(15000)], ['path', '/a/b'.repeat(15000)], ['minified', 'a.b.c.'.repeat(10000)], ['dashes', '-'.repeat(60000)], ['blanks', ' \t'.repeat(30000) + 'x'], ['dots', '.'.repeat(60000) + 'x']]) {
+  const t0 = Date.now();
+  const x = E.analyze('sửa lỗi này giúp tôi ' + s, { pack });
+  const fixedText = E.cleanFiller('sửa lỗi này giúp tôi ' + s);
+  const ms = Date.now() - t0;
+  check('60k characters of ' + name + ' stay fast' + (/blanks|dots/.test(name) ? '' : ' and come back unchanged'), ms < 2000 && x.score >= 0 && (/blanks|dots/.test(name) || fixedText.includes(s)), ms + ' ms');
+}
+check('paths and file names are still counted', E.R.REFS.path && [['sửa server/auth.js và ../lib/a.ts', 2], ['mở D:\\WORK\\app\\main.py', 1], ['xem https://a.com/x/y.html', 1], ['kế-hoạch-app.js với index.html', 2], ['không có gì ở đây', 0]].every(([s, n]) => (s.match(E.R.REFS.path) || []).length === n));
+
+console.log('slash commands: your text never reaches the shell');
+const shellCmd = (name, args) => {
+  const block = /```bash\r?\n([\s\S]*?)\r?\n```/.exec(fs.readFileSync(path.join(ROOT, 'commands', name + '.md'), 'utf8'))[1].replace(/\r/g, '');
+  return spawnSync('bash', ['-c', block.split('$ARGUMENTS').join(args)], { encoding: 'utf8', env: Object.assign({}, process.env, { CLAUDE_PLUGIN_ROOT: ROOT.replace(/\\/g, '/') }), timeout: 30000 });
+};
+const awkward = "Fix the login bug in server/auth.js (it doesn't work); echo RAN-A-COMMAND $(echo RAN-TOO) & `echo THREE`";
+for (const name of ['route', 'optimize']) {
+  const r = shellCmd(name, awkward);
+  check('/promptgate:' + name + ' takes quotes, brackets, ; and $( ) as plain text', r.status === 0 && !r.stderr && !/^RAN|^THREE/m.test(r.stdout) && /\d+\/100/.test(r.stdout), (r.stdout + r.stderr).slice(0, 200));
+}
+const rj = shellCmd('route', 'Fix the login bug in server/auth.js --json');
+let rjo = null; try { rjo = JSON.parse(rj.stdout); } catch (_) {}
+check('/promptgate:route … --json still prints JSON', !!rjo && !!rjo.tier, (rj.stdout + rj.stderr).slice(0, 200));
+
 console.log('packaging');
 const scripts = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).scripts || {};
 const missingFiles = Object.entries(scripts).map(([n, c]) => { const m = /node\s+(\S+\.js)/.exec(c); return m && !fs.existsSync(path.join(ROOT, m[1])) ? n + ' -> ' + m[1] : null; }).filter(Boolean);

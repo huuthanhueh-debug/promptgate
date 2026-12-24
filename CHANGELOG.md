@@ -4,6 +4,9 @@
 - Model router: one line per prompt with the Claude model and effort that is enough, counting the cost of reloading context before it suggests a switch. `/promptgate:route`, `/promptgate:router`. See `docs/model-router.md`.
 - Skill router (opt-in hook): picks the installed skill or plugin that fits the prompt. `node scripts/pg-cli.js skills install`. Your own preferences go in `~/.claude/promptgate/skill-intents.json`. See `docs/skill-router.md`.
 - Filler cleaning fix in the rewrite engine.
+- Fixed: a prompt with a very long run without spaces (base64, minified code) or a very long blank run could keep the hook busy until its 25 s timeout. Matching is now linear; results are unchanged.
+- Fixed: `/promptgate:route` failed on quotes and brackets, and text after `;` or `&` reached the shell. The prompt now goes in on stdin, like `/promptgate:optimize`.
+- Fixed: `skills.exclude` written as a single string switched the skill router off silently.
 - Author details are now "PromptGate contributors"; maintainer-only notes left the repository; the name is covered in the store screenshots.
 
 ## 1.4.0 — 2026-11-26 — spelling and handoff
