@@ -58,7 +58,7 @@ const FILLER_PHRASES = [
   /\b(please|pls|plz|kindly|could you(?: please)?|can you(?: please)?|would you(?: mind)?|i was wondering(?: if)?|i would like you to|i'd like you to|i want you to|if (?:you (?:don't mind|can)|possible)|thank you(?: so much| in advance| again)?|thanks(?: so much| a lot| in advance| again)?|many thanks|much appreciated|appreciate (?:it|that|your help)|sorry (?:to bother|for)|hey claude|hi claude|hello claude|you are (?:a|an) (?:expert|senior|world[- ]class)[^.,\n]*)\b/gi,
 ];
 // Sentence-final particles. "nha" and "hen" are nouns too: phòng nha (dental clinic), bệnh hen (asthma).
-const FILLER_PARTICLES = /\b(nhé|(?<!phòng\s+)nha|nhá|ạ|với ạ|đi ạ|(?<!(?:bệnh|cơn|bị|trị|chữa|thuốc)\s+)hen)\b(?=\s*(?:[,.!?;]|$))/gi;
+const FILLER_PARTICLES = /\b(nhé|nha(?<!phòng\s+nha)|nhá|ạ|với ạ|đi ạ|hen(?<!(?:bệnh|cơn|bị|trị|chữa|thuốc)\s+hen))\b(?=\s*(?:[,.!?;]|$))/gi;
 const FILLER = [...FILLER_PHRASES, FILLER_PARTICLES];
 
 // The rewrite (engine.cleanFiller) cuts a FILLER phrase only at the start or the end of the prompt.
@@ -79,7 +79,7 @@ const LEAD_FILLER = [
   /^\s*(?:ok(?:ay)?|oke|ừ|uh|vâng|dạ)(?:[,.!]\s*|\s+)/iu,
   /^\s*(?:hãy giúp (?:tôi|mình|em)|giúp (?:tôi|mình|em|anh|chị)(?: với)?|hãy|xin(?!\s+lỗi)|nhờ bạn|bạn|mình nhờ|tôi nhờ|tôi muốn bạn|tôi cần bạn|help me(?: to)?|i need you to|i need help (?:to|with)|i want to|i'd like to|i would like to|let's|lets)\s+/iu,
   // Not the second half of a compound: trợ giúp, căn hộ, ủng hộ, chuyến đi, lối đi.
-  /\s+(?:với|giùm|dùm|(?<!(?:trợ|sự)\s+)giúp|(?<!(?:ủng|bảo|căn|cứu|giám|trợ)\s+)hộ|nhé|(?<!phòng\s+)nha|nhá|ạ|(?<!(?:chuyến|lối|đường|lượt|chiều|vé|ngày|giờ|điểm|nơi|bước|ra)\s+)đi)(?=[\s.,!?]*$)/iu,
+  /\s+(?:với|giùm|dùm|giúp(?<!(?:trợ|sự)\s+giúp)|hộ(?<!(?:ủng|bảo|căn|cứu|giám|trợ)\s+hộ)|nhé|nha(?<!phòng\s+nha)|nhá|ạ|đi(?<!(?:chuyến|lối|đường|lượt|chiều|vé|ngày|giờ|điểm|nơi|bước|ra)\s+đi))(?=[\s.,!?]*$)/iu,
 ];
 
 const STOPWORDS = new Set(['và', 'của', 'cho', 'tôi', 'không', 'làm', 'với', 'này', 'được', 'các', 'một', 'có', 'là', 'để', 'the', 'a', 'an', 'to', 'of', 'and', 'in', 'on', 'for', 'is', 'it', 'that', 'this', 'with', 'as', 'be', 'or', 'at', 'by', 'từ', 'theo', 'trong', 'ra', 'vào', 'thì', 'mà', 'nếu', 'khi', 'đã', 'sẽ', 'đang', 'cũng', 'rất', 'nhiều', 'ở', 'về', 'như', 'hơn', 'bị', 'lên', 'xuống']);
