@@ -6,6 +6,7 @@ const E = require('../../scripts/lib/engine');
 const packsLib = require('../../scripts/lib/packs');
 const { t } = require('../../scripts/lib/i18n');
 const { MODES } = require('../../scripts/lib/config');
+const R = require('../../scripts/lib/router');
 // Same packs and order as scripts/lib/packs.js load(): general first, then the domain packs.
 const PACK = packsLib.merge([
   require('@packs/general.json'),
@@ -58,10 +59,20 @@ function evaluate(text, opts) {
   const trimmed = String(text || '').trim();
   const a = E.analyze(trimmed, { pack: PACK, language: opts.language || 'auto', followUp: !!opts.followUp });
   const T = t(a.lang);
+  // Model router: which Claude model + effort is enough for this prompt. opts.router = settings.router
+  // (same keys as the plugin config). No slash commands in the line: claude.ai uses a model menu.
+  // Same decision as the hook. claude.ai gives no transcript, so the model in use is router.current if set.
+  let route = null, routeText = '';
+  try {
+    const cfg = { router: opts.router || {} };
+    const dec = trimmed ? R.decide(a, trimmed, cfg, null) : null;
+    route = (dec && dec.route) || null;
+    if (dec && R.routerConfig(cfg).show !== 'off') routeText = R.say(dec, T, { commands: false });
+  } catch (_) { route = null; routeText = ''; }
   return {
     a, T, lang: a.lang, score: a.score, missing: a.missing, type: a.type, depth: a.depth,
     typeLabel: T.types[a.type] || a.type, depthLabel: T.depth[a.depth] || a.depth,
-    dims: a.dims, max: E.MAX,
+    dims: a.dims, max: E.MAX, route, routeText,
   };
 }
 

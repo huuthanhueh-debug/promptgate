@@ -7,3 +7,7 @@ Thumbs.db
 _handoff/
 Code B*/
 *recovery-codes*
+# internal notes of the maintainer, kept on disk only
+docs/GUMROAD.md
+docs/LAUNCH-POSTS.md
+extension/SUBMIT-GUIDE.vi.md

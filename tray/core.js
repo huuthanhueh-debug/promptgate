@@ -48,11 +48,46 @@ function readStdin() {
   return new Promise((resolve) => { let s = ''; process.stdin.setEncoding('utf8'); process.stdin.on('data', (d) => (s += d)); process.stdin.on('end', () => resolve(s)); process.stdin.on('error', () => resolve(s)); });
 }
 
+// Skill router (scripts/lib/skills.js): name the skill that fits inside every version, so whichever one is
+// pasted tells Claude what to load. Skipped for text taken from a browser: claude.ai or ChatGPT there does
+// not have this machine's skills. Never breaks the popup.
+function addSkills(res, asked, source, cfg) {
+  try {
+    const S = require(path.join(ROOT, 'scripts', 'lib', 'skills.js'));
+    const sc = S.skillsConfig(cfg);
+    if (!sc.enabled || /chrome|edge|firefox|brave|opera|vivaldi|safari/i.test(String(source || ''))) return;
+    const index = S.loadIndex();
+    if (S.isStale(index)) S.refreshInBackground();
+    if (!index) return;
+    const pick = S.pick(asked, { skills: index.skills, max: sc.max, exclude: sc.exclude });
+    if (!pick.picks.length) return;
+    const line = S.promptLine(pick, res.lang);
+    res.versions = res.versions.map((v) => Object.assign({}, v, { text: v.text + '\n' + line }));
+    res.skills = pick.picks.map((p) => p.id);
+    // The popup and the 6-second balloon already show routeText; a second line there needs no change in PromptGate.ps1.
+    res.routeText = [res.routeText, S.lineFor(pick, res.lang)].filter(Boolean).join('\n');
+  } catch (_) {}
+}
+
 async function score(req) {
   const { cfg, tray } = trayConfig();
   const pack = packs.load();
   const language = tray.language && tray.language !== 'auto' ? tray.language : cfg.language;
-  const res = C.compose(req.text, { pack, language, source: req.source, origin: req.origin });
+  // Text taken from the Claude app (not claude.ai in a browser) will be sent into the Claude Code session
+  // written last; reading it tells the router which model is in use and whether its cache is warm.
+  let sess = null;
+  try {
+    const src = String(req.source || '');
+    if (/\bclaude\b/i.test(src) && !/chrome|edge|firefox|brave|opera|vivaldi|safari/i.test(src)) {
+      const R = require(path.join(ROOT, 'scripts', 'lib', 'router.js'));
+      const projects = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(require('os').homedir(), '.claude'), 'projects');
+      const file = R.latestTranscript(projects, Date.now());
+      if (file) sess = R.sessionFromTranscript(file, Date.now());
+    }
+  } catch (_) { sess = null; }
+  const asked = String(req.text || '');
+  req.text = asked.replace(/^Skill: .*`[^`\n]+`.*$\n?/gm, '').trim() || asked;   // text scored before already has this line
+  const res = C.compose(req.text, { pack, language, source: req.source, origin: req.origin, cfg, sess });
   if (!res.ok) return res;
   if (req.llm) {
     if (!cfgm.isPro()) res.llm = 'not_pro';
@@ -65,7 +100,8 @@ async function score(req) {
       } catch (_) { res.llm = 'failed'; }
     }
   }
-  if (!req.noLog) cfgm.appendLog({ action: 'tray', score: res.score, type: res.type, depth: res.depth, lang: res.lang, words: res.words, missing: res.missing, origin: res.origin || undefined, llm: res.viaLlm || undefined });
+  addSkills(res, asked, req.source, cfg);
+  if (!req.noLog) cfgm.appendLog({ action: 'tray', score: res.score, type: res.type, depth: res.depth, lang: res.lang, words: res.words, missing: res.missing, origin: res.origin || undefined, llm: res.viaLlm || undefined, rt: (res.route && res.route.tier) || undefined, ra: res.routeAction || undefined });
   return res;
 }
 

@@ -17,12 +17,61 @@ function status() {
   const lines = [
     `PromptGate ${PRODUCT.version}`,
     `mode: ${cfg.mode} (weak < ${cfg.blockBelow}, show < ${cfg.showBelow >= 101 ? 'always' : cfg.showBelow}) · on weak: ${cfg.action} · brain: ${cfg.brain} · language: ${cfg.language}`,
+    `router: ${routerSummary(cfg)}`,
     `tier: free, all packs and tier 2 included (since 1.3.0)`,
     `packs: ${pack.ids.join(', ')}${pack.customIds && pack.customIds.length ? ' (custom: ' + pack.customIds.join(', ') + ')' : ''}`,
     `last 7 days: ${scored.length} scored · ${n('suggest')} suggested · ${n('block')} blocked · ${n('show')} shown · ${n('pass')} passed · ${n('skip')} skipped${avg != null ? ' · avg ' + avg + '/100' : ''}`,
     `data: ${cfgm.HOME}`,
   ];
   console.log(lines.join('\n'));
+}
+
+// ---- model router: `route "<prompt>"` shows the pick, `router <on|off|saver|balanced|quality|status>` sets it ----
+function routerSummary(cfg) {
+  const R = require('./lib/router');
+  const rc = R.routerConfig(cfg);
+  if (!rc.enabled) return 'off';
+  const limit = rc.pin ? `pinned to ${rc.pin}` : `${rc.minTier}..${rc.maxTier}${rc.tiers.length < R.TIERS.length ? ' (only ' + rc.tiers.join(', ') + ')' : ''}`;
+  return `on · bias ${rc.bias} · ${limit} · max effort ${rc.maxEffort} · show ${rc.show}${rc.current ? ' · current ' + rc.current : ''}`;
+}
+
+function route(args) {
+  const json = args.includes('--json');
+  const text = args.filter((x) => x !== '--json').join(' ').trim();
+  if (!text) { console.log('Usage: pg-cli.js route "<prompt>" [--json]   (which Claude model + effort is enough for this prompt)'); return; }
+  const R = require('./lib/router');
+  const E = require('./lib/engine');
+  const { t } = require('./lib/i18n');
+  const cfg = cfgm.loadConfig(process.cwd());
+  const rc = R.routerConfig(cfg);
+  if (!rc.enabled) { console.log('Router is off. Turn it on with: pg-cli.js router on'); return; }
+  const a = E.analyze(text, { pack: packs.load(), language: cfg.language });
+  // Same decision as the hook. No transcript here, so the model in use is router.current (if set).
+  const d = R.decide(a, text, cfg, null);
+  if (!d || !d.route) { console.log('Prompt quá ngắn để gợi ý (cần từ 3 từ) · too short to route (3+ words needed).'); return; }
+  if (json) { console.log(JSON.stringify(Object.assign({}, d.route, { action: d.action, current: d.current }), null, 2)); return; }
+  console.log(R.say(d, t(a.lang)));
+}
+
+function router(arg) {
+  const cfg = cfgm.loadConfig();
+  const BIAS = ['saver', 'balanced', 'quality'];
+  const usage = 'Usage: router <on|off|saver|balanced|quality|status>   saver = cheapest that is enough (default) · balanced = one step safer · quality = favour stronger models';
+  if (!arg || arg === 'status') {
+    const R = require('./lib/router');
+    console.log(`router: ${routerSummary(cfg)}\nprices as of ${R.DATA.asOf} (${R.DATA.source}); effort multipliers are an estimate. Other keys (tiers, minTier, maxTier, pin, maxEffort, current, show, prices): docs/model-router.md\n${arg ? '' : usage}`.trim());
+    return;
+  }
+  // Merge into what the user's own file holds, not the effective config, so DEFAULTS are never frozen into it.
+  const own = cfgm.readJson(cfgm.FILES.config, {});
+  const cur = Object.assign({}, own.router && typeof own.router === 'object' ? own.router : {});
+  if (arg === 'on' || arg === 'off') cur.enabled = arg === 'on';
+  else if (BIAS.includes(arg)) cur.bias = arg;
+  else { console.log(usage); return; }
+  cfgm.saveConfig({ router: cur });
+  console.log(arg === 'on' || arg === 'off'
+    ? `PromptGate router → ${arg}. ${arg === 'on' ? 'Each prompt now gets a model + effort suggestion.' : 'No model suggestion is shown any more.'}`
+    : `PromptGate router bias → ${arg}. ${arg === 'saver' ? 'Cheapest model that is enough.' : arg === 'balanced' ? 'Leans one step stronger when a prompt is borderline.' : 'Favours stronger models and higher effort.'} Takes effect on your next prompt.`);
 }
 
 function config(mode) {
@@ -62,6 +111,9 @@ function listPacks() {
     case 'activate': return activate();
     case 'deactivate': return deactivate();
     case 'packs': return listPacks();
-    default: console.log('Usage: pg-cli.js <status|config <mode|suggest|block>|brain <rules|llm>|packs|activate|deactivate>');
+    case 'route': return route(rest);
+    case 'router': return router(rest[0]);
+    case 'skills': return require('./skills-cli')(rest);
+    default: console.log('Usage: pg-cli.js <status|config <mode|suggest|block>|brain <rules|llm>|route "<prompt>"|router <on|off|saver|balanced|quality|status>|skills <"<prompt>"|on|off|status|index|catalog|install|uninstall>|packs|activate|deactivate>');
   }
 })();

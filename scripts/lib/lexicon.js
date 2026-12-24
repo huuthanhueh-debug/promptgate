@@ -51,19 +51,35 @@ const FAST_CUE = /\b(nhanh|fast|quick(?:ly)?|ngắn gọn thôi|đơn giản th�
 const MAX_CUE = /\b(ultrathink|max|hết công suất|kỹ nhất|tối đa công suất|full power|go all out)\b/i;
 
 // Filler / politeness that costs tokens and adds nothing.
-const FILLER = [
+const FILLER_PHRASES = [
   /\b(làm ơn|vui lòng|xin vui lòng|xin hãy|giúp (?:tôi|mình|em|anh|chị) với|giúp (?:tôi|mình) nhé|bạn có thể|bạn ơi|claude ơi|cho (?:tôi|mình) hỏi|mình muốn hỏi|tôi muốn hỏi|cho (?:tôi|mình) nhờ|nhờ bạn|phiền bạn|xin lỗi(?: làm phiền)?|cảm ơn (?:bạn|nhiều|trước)|cám ơn|rất mong|hy vọng bạn)\b/gi,
   /\b(please|pls|plz|kindly|could you(?: please)?|can you(?: please)?|would you(?: mind)?|i was wondering(?: if)?|i would like you to|i'd like you to|i want you to|if (?:you (?:don't mind|can)|possible)|thank you(?: so much| in advance| again)?|thanks(?: so much| a lot| in advance| again)?|many thanks|much appreciated|appreciate (?:it|that|your help)|sorry (?:to bother|for)|hey claude|hi claude|hello claude|you are (?:a|an) (?:expert|senior|world[- ]class)[^.,\n]*)\b/gi,
-  /\b(nhé|nha|nhá|ạ|với ạ|đi ạ|hen)\b(?=\s*(?:[,.!?;]|$))/gi,
 ];
+// Sentence-final particles. "nha" and "hen" are nouns too: phòng nha (dental clinic), bệnh hen (asthma).
+const FILLER_PARTICLES = /\b(nhé|(?<!phòng\s+)nha|nhá|ạ|với ạ|đi ạ|(?<!(?:bệnh|cơn|bị|trị|chữa|thuốc)\s+)hen)\b(?=\s*(?:[,.!?;]|$))/gi;
+const FILLER = [...FILLER_PHRASES, FILLER_PARTICLES];
+
+// The rewrite (engine.cleanFiller) cuts a FILLER phrase only at the start or the end of the prompt.
+// In between, the polite words are usually the request itself: "viết email xin lỗi khách",
+// "a thank you note", "a sign saying please wait".
+// Cut at the edges of the rewrite but never scored: too often content to count against economy.
+const FILLER_EDGE = [
+  /\b(?:xin )?c[ảá]m ơn(?: (?:bạn|anh|chị|em|rất nhiều|nhiều|trước))*\b/gi,
+];
+// Openers are filler only in front of the request; at the end they are content ("do what I want you to").
+const FILLER_OPENERS = /^(?:xin hãy|bạn có thể|cho (?:tôi|mình) (?:hỏi|nhờ)|(?:mình|tôi) muốn hỏi|nhờ bạn|phiền bạn|rất mong|hy vọng bạn|kindly|could you|can you|would you|i was wondering|i would like you to|i'd like you to|i want you to|you are)/iu;
+// Thanks and apologies go only when punctuation or other filler sets them apart from the request:
+// "…, cảm ơn bạn" goes; "viết thư cảm ơn bạn hàng" and "a note to say thank you" stay.
+const FILLER_DETACHED = /^(?:xin lỗi|(?:xin )?c[ảá]m ơn|thank|many thanks|much appreciated|appreciate|sorry)/iu;
 
 // Leading / trailing politeness removed from the rewrite only (not counted against economy).
 const LEAD_FILLER = [
   /^\s*(?:ok(?:ay)?|oke|ừ|uh|vâng|dạ)(?:[,.!]\s*|\s+)/iu,
-  /^\s*(?:hãy giúp (?:tôi|mình|em)|giúp (?:tôi|mình|em|anh|chị)(?: với)?|hãy|xin|nhờ bạn|bạn|mình nhờ|tôi nhờ|tôi muốn bạn|tôi cần bạn|help me(?: to)?|i need you to|i need help (?:to|with)|i want to|i'd like to|i would like to|let's|lets)\s+/iu,
-  /\s+(?:với|giùm|giúp|dùm|hộ|nhé|nha|nhá|ạ|đi)(?=[\s.,!?]*$)/iu,
+  /^\s*(?:hãy giúp (?:tôi|mình|em)|giúp (?:tôi|mình|em|anh|chị)(?: với)?|hãy|xin(?!\s+lỗi)|nhờ bạn|bạn|mình nhờ|tôi nhờ|tôi muốn bạn|tôi cần bạn|help me(?: to)?|i need you to|i need help (?:to|with)|i want to|i'd like to|i would like to|let's|lets)\s+/iu,
+  // Not the second half of a compound: trợ giúp, căn hộ, ủng hộ, chuyến đi, lối đi.
+  /\s+(?:với|giùm|dùm|(?<!(?:trợ|sự)\s+)giúp|(?<!(?:ủng|bảo|căn|cứu|giám|trợ)\s+)hộ|nhé|(?<!phòng\s+)nha|nhá|ạ|(?<!(?:chuyến|lối|đường|lượt|chiều|vé|ngày|giờ|điểm|nơi|bước|ra)\s+)đi)(?=[\s.,!?]*$)/iu,
 ];
 
 const STOPWORDS = new Set(['và', 'của', 'cho', 'tôi', 'không', 'làm', 'với', 'này', 'được', 'các', 'một', 'có', 'là', 'để', 'the', 'a', 'an', 'to', 'of', 'and', 'in', 'on', 'for', 'is', 'it', 'that', 'this', 'with', 'as', 'be', 'or', 'at', 'by', 'từ', 'theo', 'trong', 'ra', 'vào', 'thì', 'mà', 'nếu', 'khi', 'đã', 'sẽ', 'đang', 'cũng', 'rất', 'nhiều', 'ở', 'về', 'như', 'hơn', 'bị', 'lên', 'xuống']);
 
-module.exports = { VI_CHARS, VI_WORDS, ACK, AUTOMATED, AUTOMATED_TEXT, VERBS, VAGUE_VERBS, VAGUE_REFS, QUESTION, HOWTO, REFS, OUTPUT, CONSTRAINT, ACCEPTANCE, DEPTH_CUE, FAST_CUE, MAX_CUE, FILLER, LEAD_FILLER, STOPWORDS };
+module.exports = { VI_CHARS, VI_WORDS, ACK, AUTOMATED, AUTOMATED_TEXT, VERBS, VAGUE_VERBS, VAGUE_REFS, QUESTION, HOWTO, REFS, OUTPUT, CONSTRAINT, ACCEPTANCE, DEPTH_CUE, FAST_CUE, MAX_CUE, FILLER, FILLER_PHRASES, FILLER_PARTICLES, FILLER_EDGE, FILLER_OPENERS, FILLER_DETACHED, LEAD_FILLER, STOPWORDS };

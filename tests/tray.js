@@ -62,11 +62,11 @@ check('spellFixed popup text in VI and EN', [C.strings('vi').spellFixed, C.strin
 check('PromptGate.ps1 stays pure ASCII (PowerShell 5.1 reads it as ANSI)', !fs.readFileSync(path.join(ROOT, 'tray', 'PromptGate.ps1')).some((b) => b > 127));
 
 console.log('composer: context filled from the text and the source window');
-const withRefs = 'Sửa lỗi đăng nhập trong hrfsvt-app/server/auth.js, nó báo TypeError: cannot read properties of undefined';
+const withRefs = 'Sửa lỗi đăng nhập trong hr-app/server/auth.js, nó báo TypeError: cannot read properties of undefined';
 r = C.compose(withRefs, { pack, source: 'auth.js - Visual Studio Code' });
 const ctxLine = byId(r, 'B').split('\n').find((l) => l.startsWith('Ngữ cảnh:')) || '';
 check('context line is filled, not a placeholder', ctxLine && !ctxLine.includes('⟨'), ctxLine);
-check('context names the path', ctxLine.includes('hrfsvt-app/server/auth.js'), ctxLine);
+check('context names the path', ctxLine.includes('hr-app/server/auth.js'), ctxLine);
 check('context quotes the error forward from the token (no path fragment)', /TypeError: cannot read properties of undefined/.test(ctxLine) && !/; js /.test(ctxLine), ctxLine);
 check('context quotes the window title', /đang mở: auth\.js - Visual Studio Code/.test(ctxLine), ctxLine);
 check('sourceHint ignores generic titles', C.sourceHint('Untitled - Notepad', 'vi') === '' && C.sourceHint('Claude', 'vi') === '' && C.sourceHint('', 'vi') === '');
@@ -86,7 +86,7 @@ check('question: C adds the answer-shape line, no Ultrathink', /conclusion first
 check('question: rec A (light)', r.rec === 'A');
 
 console.log('composer: good prompt and cues');
-r = C.compose('Sửa lỗi đăng nhập trong hrfsvt-app/server/auth.js: khi sai mật khẩu 3 lần vẫn cho vào. Không đổi schema DB. Xong khi test login pass.', { pack });
+r = C.compose('Sửa lỗi đăng nhập trong hr-app/server/auth.js: khi sai mật khẩu 3 lần vẫn cho vào. Không đổi schema DB. Xong khi test login pass.', { pack });
 check('good prompt scores ≥ 75 and still gets 3 versions', r.score >= 75 && r.versions.length === 3, `score=${r.score}`);
 r = C.compose('Phân tích nên chọn Render hay Neon cho Postgres, viết bảng so sánh, ultrathink', { pack });
 check('explicit cue: C does not prepend a second Ultrathink', (byId(r, 'C').match(/Ultrathink/gi) || []).length <= 1, byId(r, 'C'));
@@ -162,8 +162,8 @@ p = spawnSync(process.execPath, [path.join(ROOT, 'tray/core.js')], { input: weak
 check('stdin text prints a text block', p.status === 0 && /── A · /.test(p.stdout));
 
 console.log('handoff block in version C (SPEC §4)');
-const hvTrayC = C.compose('làm tiếp phần TQC hôm qua trong D:\\PERSONAL\\The Quiet Concierge', { pack });
-check('tray: C carries the handoff block (multi-session, no HANDOFF.md named)', /HANDOFF\.md/.test(byId(hvTrayC, 'C')) && byId(hvTrayC, 'C').includes('D:\\PERSONAL\\The Quiet Concierge'), byId(hvTrayC, 'C').slice(-200));
+const hvTrayC = C.compose('làm tiếp phần CRM hôm qua trong D:\\WORK\\My Hotel App', { pack });
+check('tray: C carries the handoff block (multi-session, no HANDOFF.md named)', /HANDOFF\.md/.test(byId(hvTrayC, 'C')) && byId(hvTrayC, 'C').includes('D:\\WORK\\My Hotel App'), byId(hvTrayC, 'C').slice(-200));
 check('tray: A and B do not get the block', !/HANDOFF/.test(byId(hvTrayC, 'A')) && !/HANDOFF/.test(byId(hvTrayC, 'B')));
 check('tray: one-off prompt → C has no block', !/HANDOFF/.test(byId(C.compose('Viết email cảm ơn khách hàng đã đặt phòng', { pack }), 'C')));
 

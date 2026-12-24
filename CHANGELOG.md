@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.0 — 2026-12-24 — model router, skill router
+- Model router: one line per prompt with the Claude model and effort that is enough, counting the cost of reloading context before it suggests a switch. `/promptgate:route`, `/promptgate:router`. See `docs/model-router.md`.
+- Skill router (opt-in hook): picks the installed skill or plugin that fits the prompt. `node scripts/pg-cli.js skills install`. Your own preferences go in `~/.claude/promptgate/skill-intents.json`. See `docs/skill-router.md`.
+- Filler cleaning fix in the rewrite engine.
+- Author details are now "PromptGate contributors"; maintainer-only notes left the repository; the name is covered in the store screenshots.
+
 ## 1.4.0 — 2026-11-26 — spelling and handoff
 - Spelling auto-fix for English and Vietnamese (`scripts/lib/spell.js`), shared by every edition through `cleanFiller()`: common typos, teen-code shorthand (`ko` → `không`), Vietnamese tone marks on the wrong vowel (`cuả` → `của`, `sưả` → `sửa`), Telex keys left unconverted (`YTooi` → `Tôi`), and `i`/`im` → `I`/`I'm` in English text only. Code spans, URLs, paths and file names are never touched.
 - Where you see it: the plugin's suggest prompt tells Claude to fix spelling in all three versions; the tray popup lists each fix (`Spelling fixed: a → b`) and A/B/C use the corrected words; the claude.ai extension rewrites with the same fixer.

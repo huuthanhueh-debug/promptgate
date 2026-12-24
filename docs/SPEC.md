@@ -1,6 +1,6 @@
 # PromptGate — Bản đặc tả sản phẩm (v1.0, pha 1)
 
-Ngày: 2026-11-02 · Chủ sở hữu: The Quiet Concierge (huuthanhueh-debug) · Trạng thái: đã chốt qua 5 vòng hỏi đáp, đang build pha 1.
+Ngày: 2026-11-02 · Chủ sở hữu: PromptGate contributors · Trạng thái: đã chốt qua 5 vòng hỏi đáp, đang build pha 1.
 
 ## 1. Một câu
 
@@ -16,7 +16,7 @@ PromptGate là plugin Claude Code đứng giữa bàn phím và Claude: mỗi pr
 | 4 | "Hết công suất" | Hồ sơ chiều sâu tự nhận diện theo loại việc: light / standard / deep. Deep thêm ultrathink, lập kế hoạch ngắn, tiêu chí hoàn thành, tự kiểm tra, cấm dừng giữa chừng. Ghi đè bằng từ khóa `nhanh`/`fast` hoặc `max`. |
 | 5 | Ngôn ngữ | Gợi ý theo ngôn ngữ của prompt (VI/EN, tự nhận diện). Tài liệu song ngữ. |
 | 6 | Lịch sử | Quét toàn bộ `~/.claude/projects/**/*.jsonl`, lưu điểm cục bộ tại `~/.claude/promptgate/`, không gửi đi đâu. Tầng 2 không bao giờ chạy trên lịch sử. |
-| 7 | Kiếm tiền | **Đổi 03/11/2026: miễn phí toàn bộ.** Mọi thứ (kể cả 4 gói ngành cũ của Pro) nằm trong repo MIT. Trên Gumroad, PromptGate là sản phẩm giá 0 và được nhắc như quà tặng kèm mọi tài liệu của The Quiet Concierge. (Trước đó: open-core, Pro 19 USD.) |
+| 7 | Kiếm tiền | **Đổi 03/11/2026: miễn phí toàn bộ.** Mọi thứ (kể cả 4 gói ngành cũ của Pro) nằm trong repo MIT. (Trước đó: open-core, Pro 19 USD.) |
 | 8 | License | Không còn. `/promptgate:activate` giữ lại chỉ để in thông báo miễn phí; `isPro()` luôn true cho mã cũ. |
 | 9 | Độ khó tính mặc định | Balanced: chặn dưới 50/100, hiện điểm dưới 75. Chế độ `strict` (70 / luôn hiện), `gentle` (30 / không hiện), `off`. |
 | 10 | Tên | PromptGate. Repo `huuthanhueh-debug/promptgate`. Lệnh `/promptgate:*`. |

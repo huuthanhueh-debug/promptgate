@@ -229,6 +229,12 @@ function Choose-Version([string]$id) {
     if (-not $v) { return }
     try { [System.Windows.Forms.Clipboard]::SetText([string]$v.text) } catch { Write-Log "clipboard set failed: $_"; return }
     Write-Log ("chose " + $id + " (" + ([string]$v.text).Length + " chars, score " + $script:Current.score + ", " + $script:Current.origin + ")")
+    # The popup closes as soon as a version is picked: repeat the model suggestion in a balloon for 6 s.
+    $rt = [string]$script:Current.routeText
+    if ($rt -and $script:Notify) {
+        if ($rt.Length -gt 250) { $rt = $rt.Substring(0, 247) + '...' }
+        try { $script:Notify.ShowBalloonTip(6000, 'PromptGate', $rt, [System.Windows.Forms.ToolTipIcon]::Info) } catch { Write-Log "balloon failed: $_" }
+    }
     $ui = $script:Current.ui
     if ($script:Tray.paste -and $script:Current.origin -eq 'selection' -and $script:Target -ne [IntPtr]::Zero) {
         $script:Popup.Hide()
@@ -303,6 +309,8 @@ function Show-Popup($r, $cap) {
         $y += (New-Label $f ([string]$r.header) $pad $y ($W - 2 * $pad - 110) $script:FontHead $scoreColor).Height + 2
         $originText = [string]$ui.origin.($r.origin)
         if ($originText) { $ol = New-Label $f $originText ($W - $pad - 110) ($pad + 4) 110 $script:FontSmall $script:Muted; $ol.TextAlign = 'TopRight' }
+        # Model suggestion right under the score, in the normal font: this is the moment a model switch is still free.
+        if ($r.routeText) { $y += (New-Label $f ([string]$r.routeText) $pad $y ($W - 2 * $pad) $script:FontBase ([System.Drawing.Color]::FromArgb(130, 190, 255))).Height + 4 }
         $line2 = @()
         if ($r.missingText) { $line2 += ([string]$ui.missing + ': ' + $r.missingText) } else { $line2 += [string]$ui.complete }
         if ($r.excessText) { $line2 += ([string]$ui.excess + ': ' + $r.excessText) }

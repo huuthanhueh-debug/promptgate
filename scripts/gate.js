@@ -11,6 +11,7 @@
 const cfgm = require('./lib/config');
 const packs = require('./lib/packs');
 const E = require('./lib/engine');
+const R = require('./lib/router');
 const L = require('./lib/lexicon');
 const { t } = require('./lib/i18n');
 
@@ -43,8 +44,45 @@ async function main() {
   if (trimmed.startsWith('//')) return pass('bypass');
   if (trimmed.startsWith('/')) return out({});
   if (L.AUTOMATED.test(trimmed) || L.AUTOMATED_TEXT.test(trimmed)) return out({});
-  if (E.R.ACK.test(trimmed)) return out({});
-  if (E.words(trimmed).length < cfg.minWords) return out({});
+
+  // Model router (scripts/lib/router.js, docs/model-router.md): one decision for every prompt that gets
+  // this far — switch down, switch up, keep, or hold (ack / continuation / under 3 words). It knows the
+  // model in use, the context size and whether the cache is warm from the transcript tail, so it never
+  // tells you to drop a 400k cached context for a saving that only pays off many prompts later.
+  // show=always (default): a line on every prompt · auto: only when the model should change · off.
+  // Fail-open: any error means no line.
+  let rc = null, sess = null;
+  try { rc = R.routerConfig(cfg); if (rc.enabled && rc.show !== 'off') sess = R.sessionFromTranscript(input.transcript_path, Date.now()); } catch (_) { rc = null; }
+  // The Claude desktop app does not show hook system messages: there Claude repeats the line atop its reply.
+  let echoOn = false;
+  try { echoOn = !!rc && R.wantsEcho(rc, sess, process.env.CLAUDE_CODE_ENTRYPOINT); } catch (_) { echoOn = false; }
+  const echoFor = (l) => (echoOn && l ? R.echoText(l) : '');
+  const pack = packs.load();
+  // "ok" or "tiếp" says nothing about the language: use the language of the session's last scored prompt.
+  const langOf = (s) => {
+    if (cfg.language === 'vi' || cfg.language === 'en') return cfg.language;
+    try { const last = (cfgm.loadState()[session] || {}).lastLang; if (last && E.words(s).length < cfg.minWords) return last; } catch (_) {}
+    return E.detectLang(s);
+  };
+  const routeLine = (analysis) => {
+    if (!rc || !rc.enabled || rc.show !== 'always') return '';
+    try {
+      const a0 = analysis || (E.words(trimmed).length >= 3 ? E.analyze(trimmed, { pack, language: cfg.language }) : null);
+      const d0 = R.decide(a0, trimmed, cfg, sess);
+      return R.say(d0, t(d0 && d0.action === 'hold' ? langOf(trimmed) : a0 ? a0.lang : langOf(trimmed)));
+    } catch (_) { return ''; }
+  };
+  // Prompts the scorer does not touch still get their model line, and nothing else.
+  const onlyRoute = (analysis) => {
+    const l = routeLine(analysis);
+    if (!l) return out({});
+    const o = { systemMessage: l };
+    if (echoFor(l)) o.hookSpecificOutput = { hookEventName: 'UserPromptSubmit', additionalContext: echoFor(l) };
+    return out(o);
+  };
+
+  if (E.R.ACK.test(trimmed)) return onlyRoute(null);
+  if (E.words(trimmed).length < cfg.minWords) return onlyRoute(null);
 
   const state = cfgm.loadState();
   const st = state[session] || {};
@@ -54,20 +92,38 @@ async function main() {
   const followUp = st.turns > 2;
   if (st.lastBlockTs && now - Date.parse(st.lastBlockTs) < cfg.cooldownSec * 1000) {
     delete st.lastBlockTs; state[session] = st; cfgm.saveState(state);
-    return pass('cooldown');
+    cfgm.appendLog({ session, action: 'skip', why: 'cooldown' });
+    return onlyRoute(null);
   }
   if (st.lastSuggestionHead && E.normalize(trimmed).includes(st.lastSuggestionHead)) {
     delete st.lastSuggestionHead; state[session] = st; cfgm.saveState(state);
-    return pass('accepted');
+    cfgm.appendLog({ session, action: 'skip', why: 'accepted' });
+    return onlyRoute(null);   // the rewrite you picked is exactly the prompt worth routing
   }
 
-  const pack = packs.load();
   const a = E.analyze(trimmed, { pack, language: cfg.language, followUp, handoff: !(cfg.handoff && cfg.handoff.enabled === false) });
   const blockAt = followUp ? cfg.blockBelow - 10 : cfg.blockBelow;
   const T = t(a.lang);
   const typeLabel = T.types[a.type] || a.type;
   const depthLabel = T.depth[a.depth] || a.depth;
   const base = { session, score: a.score, type: a.type, depth: a.depth, lang: a.lang, words: a.nWords, missing: a.missing, followUp };
+  st.lastLang = a.lang;
+
+  let dec = null;
+  try {
+    dec = rc && rc.enabled ? R.decide(a, trimmed, cfg, sess) : null;
+    if (dec && dec.route) Object.assign(base, { rt: dec.route.tier, re: dec.route.effort, rd: dec.route.difficulty, ra: dec.action });
+  } catch (_) { dec = null; }
+  const takeRoute = (passBranch) => {
+    if (!dec || !rc || rc.show === 'off' || dec.action === 'skip') return '';
+    if (rc.show === 'always') return R.say(dec, T);
+    // show=auto: the quieter behaviour of 1.4 — only when the model should change, once per session.
+    if (dec.action === 'hold' || dec.action === 'same' || dec.action === 'keep') return '';
+    const k = dec.action + '|' + R.key(dec.route) + '|' + (dec.current || '');
+    if (st.lastRoute === k || (passBranch && dec.action === 'pick')) return '';
+    st.lastRoute = k;
+    return R.say(dec, T);
+  };
 
   if (a.score < blockAt) {
     const skeleton = E.rewrite(trimmed, a, pack, T);
@@ -77,9 +133,11 @@ async function main() {
       const missing = a.missing.map((k) => T.dims[k]).join(', ');
       const spellNote = '\nSpelling: in all 3 versions, silently fix every spelling, typo, Vietnamese tone-mark (hỏi/ngã) and teen-code shorthand error in the user\'s words (both English and Vietnamese); keep code, paths, URLs and names exactly as written.';
       const ctx = T.suggest({ score: a.score, typeLabel, depthLabel }, missing, rec, skeleton, E.handoffLines(a, T).join('\n')) + spellNote;
+      const rl = takeRoute(false);
       state[session] = st; cfgm.saveState(state);
       cfgm.appendLog(Object.assign(base, { action: 'suggest' }));
-      return out({ systemMessage: T.suggestSys(a.score, typeLabel), hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: ctx.slice(0, 9500) } });
+      const ec = echoFor(rl) ? '\n\n' + echoFor(rl) : '';
+      return out({ systemMessage: T.suggestSys(a.score, typeLabel) + (rl ? '\n' + rl : ''), hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: ctx.slice(0, 9500 - ec.length) + ec } });
     }
     let suggestion = skeleton;
     let viaLlm = false;
@@ -90,7 +148,8 @@ async function main() {
         if (s) { suggestion = s; viaLlm = true; }
       } catch (_) {}
     }
-    const reason = E.formatBlock(a, suggestion, T, viaLlm);
+    const rlb = takeRoute(false);
+    const reason = E.formatBlock(a, suggestion, T, viaLlm) + (rlb ? '\n' + rlb : '');
     const head = E.normalize(suggestion.split('\n')[0].replace(/^[^:]{1,20}:\s*/, '')).slice(0, 60);
     st.lastBlockTs = new Date(now).toISOString();
     if (head.length >= 12) st.lastSuggestionHead = head;
@@ -103,20 +162,24 @@ async function main() {
     });
   }
 
+  const showBand = a.score < cfg.showBelow;
+  const rlm = takeRoute(!showBand);
   state[session] = st; cfgm.saveState(state);
 
-  if (a.score < cfg.showBelow) {
+  if (showBand) {
     const sys = E.formatSystem(a, T);
-    const o = { systemMessage: sys, hookSpecificOutput: { hookEventName: 'UserPromptSubmit' } };
+    const o = { systemMessage: sys + (rlm ? '\n' + rlm : ''), hookSpecificOutput: { hookEventName: 'UserPromptSubmit' } };
     const ctx = [];
     if (cfg.echo !== false) ctx.push(T.echo(sys));
     if (cfg.inject !== false && a.depth === 'deep' && !a.flags.cue) ctx.push(T.inject(typeLabel));
+    if (echoFor(rlm)) ctx.push(echoFor(rlm));
     if (ctx.length) o.hookSpecificOutput.additionalContext = ctx.join('\n');
     cfgm.appendLog(Object.assign(base, { action: 'show' }));
     return out(o);
   }
 
   cfgm.appendLog(Object.assign(base, { action: 'pass' }));
+  if (rlm) return out(echoFor(rlm) ? { systemMessage: rlm, hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: echoFor(rlm) } } : { systemMessage: rlm });
   return out({});
 }
 

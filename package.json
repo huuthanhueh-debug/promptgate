@@ -1,11 +1,16 @@
 {
   "name": "promptgate",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
   "description": "Claude Code plugin: score, suggest or block weak prompts before Claude sees them. VI/EN.",
   "scripts": {
     "test": "node tests/run.js",
     "test:tray": "node tests/tray.js",
+    "test:router": "node tests/router.js",
+    "test:skills": "node tests/skills.js",
+    "skills": "node scripts/pg-cli.js skills",
+    "route": "node scripts/pg-cli.js route",
+    "route:eval": "node scripts/route-eval.js",
     "tray": "powershell -NoProfile -ExecutionPolicy Bypass -STA -File tray/PromptGate.ps1",
     "tray:hidden": "wscript tray/Start-Hidden.vbs",
     "optimize": "node scripts/optimize.js",
