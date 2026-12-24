@@ -18,6 +18,7 @@ import android.view.WindowManager;
 import android.webkit.ConsoleMessage;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
+import android.webkit.WebBackForwardList;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -106,8 +107,13 @@ public class MainActivity extends Activity {
         });
 
         boolean selftest = getIntent() != null && getIntent().getBooleanExtra("selftest", false);
-        if (state == null) web.loadUrl("https://" + HOST + "/index.html" + (selftest ? "?selftest=1" : ""));
-        else web.restoreState(state);
+        // Android can recreate the Activity before the first page has loaded (theme colours applied
+        // right after boot, font size, language). The saved state is then empty, restoreState
+        // returns null and the screen would stay blank, so load the start page in that case too.
+        WebBackForwardList restored = state == null ? null : web.restoreState(state);
+        if (restored == null || restored.getSize() == 0) {
+            web.loadUrl("https://" + HOST + "/index.html" + (selftest ? "?selftest=1" : ""));
+        }
     }
 
     private static String mimeOf(String path) {
