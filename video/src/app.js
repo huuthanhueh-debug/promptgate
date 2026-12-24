@@ -654,16 +654,25 @@
   // ?selftest=1 renders a short demo end to end and reports on the console. Used by the
   // automated tests (desktop Chromium and the Android emulator); it never touches saved work.
   if (selftest) {
+    // Progress lines (PGV_STAGE) show how far the run got; the verdict line (PGV_SELFTEST ok /
+    // fail / error / timeout) is the only one the CI script reads as the result.
+    const stage = (name) => console.log('PGV_STAGE ' + name);
+    window.addEventListener('error', (e) => console.log('PGV_SELFTEST error ' + (e.message || 'uncaught') + ' at ' + (e.filename || '') + ':' + (e.lineno || 0)));
+    window.addEventListener('unhandledrejection', (e) => console.log('PGV_SELFTEST error rejected ' + String(e.reason && e.reason.message || e.reason)));
+    setTimeout(() => { if (!window.PGV_SELFTEST) console.log('PGV_SELFTEST timeout in-app after 150s'); }, 150000);
     (async () => {
       try {
+        stage('build');
         project = V.buildStoryboard({ brief: 'Sunrise over the beach.\nA guest opens the curtains.', aspect: '9:16', totalSeconds: 3, style: 'hospitality', title: 'pgv selftest' });
         Object.assign(project.scenes[0], { look: 'film' });
         Object.assign(project.scenes[1], { transition: 'slide-left', look: 'warm' });
         project = V.normalizeProject({ ...project, caption: { anim: 'rise', bg: 'outline' } });
         show('export');
         exporting = { cancelled: false };
+        stage('export');
         const r = await runExport(360);
         exporting = null;
+        stage('blob ' + r.blob.size + ' ' + r.mime);
         const head = new Uint8Array(await r.blob.slice(0, 12).arrayBuffer());
         window.PGV_SELFTEST = { ok: true, bytes: r.blob.size, mime: r.mime, head: Array.from(head), where: r.where, width: r.width, height: r.height };
         console.log(`PGV_SELFTEST ok bytes=${r.blob.size} mime=${r.mime} saved=${r.where}`);
