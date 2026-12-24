@@ -181,6 +181,16 @@ const CASES = [
 ];
 for (const [t, want] of CASES) check(`${want} ← ${t.slice(0, 58)}`, top(t) === want, all(t).join(', ') || '(none)');
 
+console.log('choice: a refused task is not the task');
+for (const t of ['Không cần đăng quảng cáo gì đâu.', 'Đừng đăng quảng cáo', 'khỏi làm slide nhé bạn ơi', 'Thôi không cần viết test đâu', 'khong can dang quang cao gi dau', "Don't write any tests", 'No need to make slides for this', 'đừng dùng skill hallmark'])
+  check('silent: ' + JSON.stringify(t), all(t).length === 0, all(t).join(', '));
+check('the rest of the sentence still counts', top('Không cần quảng cáo, làm slide báo cáo tháng cho tôi') === 'presentation:presentation', all('Không cần quảng cáo, làm slide báo cáo tháng cho tôi').join());
+check('"không cần X mà làm Y" is Y', top('Không cần quảng cáo mà làm slide báo cáo tháng') === 'presentation:presentation', all('Không cần quảng cáo mà làm slide báo cáo tháng').join());
+check('refusal after the task', !all('Làm slide báo cáo tháng, không cần quảng cáo').includes('marketing:campaign-plan') && top('Làm slide báo cáo tháng, không cần quảng cáo') === 'presentation:presentation');
+check('"đừng để lỗi…" is still about the bug', top('Đừng để lỗi này xảy ra nữa, tìm nguyên nhân giúp tôi') === top('Lỗi này xảy ra hoài, tìm nguyên nhân giúp tôi') && top('Đừng để lỗi này xảy ra nữa') !== '', all('Đừng để lỗi này xảy ra nữa').join());
+check('"đừng quên viết test" still wants tests', all('Đừng quên viết test cho hàm này').join() === all('Nhớ viết test cho hàm này').join() && all('Đừng quên viết test cho hàm này').length > 0);
+check('a feature described with "không cần" is untouched', all('Làm slide mà người xem không cần đăng nhập').join() === all('Làm slide mà người xem khỏi phải đăng nhập').join());
+
 console.log('choice: words that look alike');
 check('"dịch vụ" is not "dịch"', !all('Liệt kê các dịch vụ của khách sạn cho khách').includes('searchfit-seo:translate-content'));
 check('"dịch" is translate', all('Dịch tài liệu này sang tiếng Anh').includes('searchfit-seo:translate-content'));

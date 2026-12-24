@@ -7,6 +7,7 @@
 - Fixed: a prompt with a very long run without spaces (base64, minified code) or a very long blank run could keep the hook busy until its 25 s timeout. Matching is now linear; results are unchanged.
 - Fixed: `/promptgate:route` failed on quotes and brackets, and text after `;` or `&` reached the shell. The prompt now goes in on stdin, like `/promptgate:optimize`.
 - Fixed: `skills.exclude` written as a single string switched the skill router off silently.
+- Fixed: the skill router picked a skill for a task you had just refused ("no need to…", "đừng…", "không cần…").
 - Author line is now "PromptGate contributors"; README rewritten to cover every feature.
 
 ## 1.4.0 — 2026-11-26 — spelling and handoff

@@ -191,6 +191,12 @@ const intents = () => tables().compiled.map((c) => c.it);
 const NO_ASK = word('đừng hỏi|không (?:cần )?hỏi lại|khỏi hỏi|tự quyết|don\'t ask|do not ask|without asking');
 // A command pasted on its own is not a task: every word in it is a parameter.
 const COMMAND = /^(?:claude (?:plugin|mcp|update|config)|npx|npm (?:i|install|run|ci)|pnpm|pip3? install|git clone|cd [~./\\A-Z]|curl|winget|choco)\s[\x20-\x7e\s]{0,400}$/;
+// "Không cần quảng cáo", "don't write tests": what the user refuses is not the task. Dropped up to the end of the
+// clause, or to "mà / nhưng / chỉ / but / just". "Đừng để…" and "don't forget…" ask for something, so they stay.
+const REFUSED = new RegExp('(^|[,;!?\\n]|[.:](?=\\s))\\s*(?:(?:thôi|à|ừ|ok|oke|okay|dạ|mà|nhưng|và|tôi|mình|em|anh|please|you)\\s+){0,2}' +
+  "(?:(?:không|chưa|khỏi|khong|chua) (?:cần|can)|khỏi|đừng(?! (?:để|cho|quên))|no need (?:to|for)|(?:don['’]t|do not)(?! (?:know|understand|let|forget)))" +
+  '(?=\\s)(?:[^,;!?\\n.:]|[.:](?!\\s|$))*?(?=\\s(?:mà|nhưng|chỉ|but|just|only)\\s|[,;!?\\n]|[.:](?:\\s|$)|$)', 'giu');
+const wanted = (s) => s.replace(REFUSED, '$1');
 const SKILL_LINE = /^Skill: .*`[^`]+`.*$/m;     // written by the tray (promptLine)
 
 // PromptGate's own template sentences ("code chạy được + test cho phần mới…") say nothing about the task.
@@ -321,11 +327,11 @@ function pick(rawText, opts) {
 
   const picks = [];
   const put = (s, vi, en) => { if (s && picks.length < max && !picks.some((p) => p.id === s.id)) picks.push({ id: s.id, desc: s.desc || '', vi, en }); };
-  const asked = named(trimmed.slice(0, 20000), pool, byId);
+  const asked = named(wanted(trimmed.slice(0, 20000)), pool, byId);
   for (const s of asked.list) put(s, 'bạn đã gọi tên', 'you named it');
   if (picks.length) return { action: 'named', picks };
 
-  const text = taskText(trimmed);
+  const all = taskText(trimmed), text = wanted(all);
   const fam = families(text);
   if (asked.plugin) {
     const inside = pool.filter((s) => s.plugin === asked.plugin);
@@ -336,7 +342,7 @@ function pick(rawText, opts) {
     if (picks.length) return { action: 'named', picks };
   }
 
-  const noAsk = NO_ASK.test(text); NO_ASK.lastIndex = 0;
+  const noAsk = NO_ASK.test(all); NO_ASK.lastIndex = 0;
   const first = (it) => it.use.filter((id) => !(noAsk && id === 'superpowers:brainstorming')).map((id) => byId.get(id)).find(Boolean);
   for (const f of fam) put(first(f.it), f.it.vi, f.it.en);
   const rare = longTail(text, pool, false)[0];
