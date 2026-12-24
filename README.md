@@ -77,6 +77,7 @@ node scripts/pg-cli.js skills install     # writes ~/.claude/settings.json, keep
 
 - **Windows tray**: select text in any app, press **Ctrl+Alt+P**, pick A/B/C. Clone the repo, then run `tray\PromptGate.cmd`. See [tray/README.md](tray/README.md).
 - **claude.ai**: [Chrome Web Store](https://chromewebstore.google.com/detail/ohfifdheanlidimoffbkbkednifkpiae) (may be older than this repo), or load [`extension/`](extension/README.md) yourself.
+- **PromptGate Video (preview)**: offline video studio with prompts for 11 AI video tools, desktop and Android APK. See [video/README.md](video/README.md); run `npm start`.
 - **Your own app**: the engine is a plain Node module, see [docs/INTEGRATION.md](docs/INTEGRATION.md).
 
 ## Commands

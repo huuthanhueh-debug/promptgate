@@ -322,6 +322,10 @@ const ext = spawnSync(process.execPath, [path.join(ROOT, 'tests/extension.js')],
 const extSummary = (ext.stdout || '').trim().split('\n').pop() || '';
 check(`tests/extension.js green (${extSummary})`, ext.status === 0, (ext.stdout || '').split('\n').filter((l) => /FAIL/.test(l)).join(' | ') || ext.stderr);
 
+console.log('video studio (web app + APK staging)');
+const vid = spawnSync(process.execPath, [path.join(ROOT, 'video/tests/video.js')], { encoding: 'utf8', env: process.env, timeout: 240000 });
+const vidSummary = (vid.stdout || '').trim().split('\n').pop() || '';
+check(`video/tests/video.js green (${vidSummary})`, vid.status === 0, (vid.stdout || '').split('\n').filter((l) => /FAIL/.test(l)).join(' | ') || vid.stderr);
 console.log('model router (hook line, tray popup data, extension bundle, CLI)');
 const rt = spawnSync(process.execPath, [path.join(ROOT, 'tests/router.js')], { encoding: 'utf8', env: process.env, timeout: 180000 });
 const rtSummary = (rt.stdout || '').trim().split('\n').pop() || '';

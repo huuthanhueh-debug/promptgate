@@ -77,6 +77,7 @@ node scripts/pg-cli.js skills install     # ghi ~/.claude/settings.json, có sao
 
 - **Tray Windows**: bôi đen chữ trong bất kỳ app nào, nhấn **Ctrl+Alt+P**, chọn A/B/C. Clone kho rồi chạy `tray\PromptGate.cmd`. Xem [tray/README.vi.md](tray/README.vi.md).
 - **claude.ai**: [Chrome Web Store](https://chromewebstore.google.com/detail/ohfifdheanlidimoffbkbkednifkpiae) (có thể cũ hơn kho này), hoặc tự nạp [`extension/`](extension/README.vi.md).
+- **PromptGate Video (bản thử)**: app dựng video offline, có prompt cho 11 công cụ AI video, chạy trên máy tính và Android (APK). Xem [video/README.vi.md](video/README.vi.md); chạy `npm start`.
 - **App của bạn**: engine là một module Node, xem [docs/INTEGRATION.md](docs/INTEGRATION.md).
 
 ## Lệnh
