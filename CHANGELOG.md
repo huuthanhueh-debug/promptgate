@@ -7,7 +7,7 @@
 - Fixed: a prompt with a very long run without spaces (base64, minified code) or a very long blank run could keep the hook busy until its 25 s timeout. Matching is now linear; results are unchanged.
 - Fixed: `/promptgate:route` failed on quotes and brackets, and text after `;` or `&` reached the shell. The prompt now goes in on stdin, like `/promptgate:optimize`.
 - Fixed: `skills.exclude` written as a single string switched the skill router off silently.
-- Author details are now "PromptGate contributors"; maintainer-only notes left the repository; the name is covered in the store screenshots.
+- Author line is now "PromptGate contributors"; README rewritten to cover every feature.
 
 ## 1.4.0 — 2026-11-26 — spelling and handoff
 - Spelling auto-fix for English and Vietnamese (`scripts/lib/spell.js`), shared by every edition through `cleanFiller()`: common typos, teen-code shorthand (`ko` → `không`), Vietnamese tone marks on the wrong vowel (`cuả` → `của`, `sưả` → `sửa`), Telex keys left unconverted (`YTooi` → `Tôi`), and `i`/`im` → `I`/`I'm` in English text only. Code spans, URLs, paths and file names are never touched.
